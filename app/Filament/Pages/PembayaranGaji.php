@@ -1,0 +1,533 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Models\Trbank;
+use App\Models\Trpay;
+use App\Models\User;
+use App\Services\PembayaranGajiService;
+use Filament\Actions\Action;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Fieldset;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Livewire\Attributes\On;
+use Throwable;
+use UnitEnum;
+
+/**
+ * @property Schema $form
+ */
+class PembayaranGaji extends Page implements HasForms
+{
+    use InteractsWithForms;
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-wallet';
+
+    protected static string|UnitEnum|null $navigationGroup = 'Cash Out';
+
+    protected static ?string $navigationLabel = 'Pembayaran Gaji';
+
+    protected static ?string $slug = 'cash-out/pembayaran-gaji';
+
+    protected string $view = 'filament.pages.pembayaran-gaji';
+
+    public ?array $data = [];
+
+    public array $rincianGaji = [];
+
+    public bool $showPrintModal = false;
+
+    public function getTitle(): string
+    {
+        return 'Pembayaran Gaji';
+    }
+
+    public function mount(): void
+    {
+        $service = app(PembayaranGajiService::class);
+        $today = now()->toDateString();
+        $previewSeq = $service->getPreviewNoBuktiMedia($today);
+
+        $this->rincianGaji = [];
+        $this->showPrintModal = false;
+
+        $this->form->fill([
+            'nomor_bukti' => '',
+            'lok' => '01',
+            'tgl_proses' => '',
+            'tgl_bukti_media' => $today,
+            'no_bukti_media_prefix' => 'KU0000',
+            'no_bukti_media' => $previewSeq,
+            'bank_kode' => '',
+            'bank_nama' => '',
+            'uraian_pembayaran' => 'Pembayaran Gaji Karyawan',
+            'pon_no' => '',
+            'pon_seq' => '',
+            'pon_sub' => '',
+            'pon_ket' => '',
+            'rek_bayar_no' => '',
+            'rek_bayar_nama' => '',
+            'no_giro_cek' => '',
+            'cara_pembayaran' => 'TRF',
+            'pj_kode' => '130008',
+            'pj_nama' => 'BAGIAN PEMBAYARAN GAJI (CASHOUT)',
+            'rek_no' => 'TERLAMPIR',
+            'rek_val' => 'IDR',
+            'bank_tujuan' => '',
+            'c_org_id' => 'CO',
+        ]);
+    }
+
+    #[On('bukti-gaji-selected')]
+    public function pilihBuktiGaji(string $tglGaji, string $bankKode, string $bankNama): void
+    {
+        $service = app(PembayaranGajiService::class);
+
+        $this->data['tgl_proses'] = $tglGaji;
+        $this->data['bank_kode'] = $bankKode;
+        $this->data['bank_nama'] = $bankNama;
+
+        // Query rincian gaji dari TMEMPSALPAY sesuai Query 10 FD
+        $rincian = $service->getRincianGaji($tglGaji, $bankKode);
+        $this->rincianGaji = $rincian->map(fn ($r) => $r->toArray())->all();
+
+        if (! empty($this->rincianGaji)) {
+            $first = $this->rincianGaji[0];
+            $this->data['nomor_bukti'] = $first['i_inv_gaji'] ?? "PGJ/{$bankKode}/".date('Ymd', strtotime($tglGaji));
+            $this->data['lok'] = $first['c_emp_payloc'] ?? '01';
+        } else {
+            $this->data['nomor_bukti'] = "PGJ/{$bankKode}/".date('Ymd', strtotime($tglGaji));
+        }
+
+        Notification::make()
+            ->title('Bukti gaji terpilih')
+            ->body('Memuat '.count($this->rincianGaji)." unit organisasi untuk proses gaji {$tglGaji} ({$bankKode}).")
+            ->success()
+            ->send();
+    }
+
+    public function updatedDataTglBuktiMedia(?string $value): void
+    {
+        if (filled($value)) {
+            $service = app(PembayaranGajiService::class);
+            $this->data['no_bukti_media'] = $service->getPreviewNoBuktiMedia($value);
+        }
+    }
+
+    public function updatedDataBankKode(?string $value): void
+    {
+        if (filled($value)) {
+            $bank = Trbank::query()->where('c_bank', $value)->first();
+            $this->data['bank_nama'] = $bank ? $bank->n_bank : $value;
+        }
+    }
+
+    public function getJumlahPembayaranProperty(): float
+    {
+        return (float) collect($this->rincianGaji)->sum(
+            fn (array $row) => (float) ($row['jumlah_dibayar'] ?? (($row['besar_gaji'] ?? 0) - ($row['potongan'] ?? 0)))
+        );
+    }
+
+    // Modal Callback Handlers
+    public function pilihPon(string $c_pgm, string $c_pgm_sub, string $c_pgm_ver, string $e_pgm): void
+    {
+        $this->data['pon_no'] = $c_pgm;
+        $this->data['pon_seq'] = $c_pgm_sub;
+        $this->data['pon_sub'] = $c_pgm_ver;
+        $this->data['pon_ket'] = $e_pgm;
+
+        $this->unmountAction();
+        Notification::make()->title('Project PON terpilih')->success()->send();
+    }
+
+    public function pilihRekBayar(string $nomorRek, string $namaBank, string $kodeBank, string $valuta): void
+    {
+        $this->data['rek_bayar_no'] = $nomorRek;
+        $this->data['rek_bayar_nama'] = $namaBank;
+        $this->data['rek_val'] = $valuta;
+        $this->data['bank_tujuan'] = $namaBank;
+
+        $this->unmountAction();
+        Notification::make()->title('Rekening sumber terpilih')->success()->send();
+    }
+
+    public function pilihGiro(string $noGiro): void
+    {
+        $this->data['no_giro_cek'] = $noGiro;
+
+        $this->unmountAction();
+        Notification::make()->title('Nomor giro/cek terpilih')->success()->send();
+    }
+
+    public function pilihPj(string $nik, string $nama): void
+    {
+        $this->data['pj_kode'] = $nik;
+        $this->data['pj_nama'] = $nama;
+
+        $this->unmountAction();
+        Notification::make()->title('Penanggung jawab terpilih')->success()->send();
+    }
+
+    public function pilihBankTujuan(string $namaBank): void
+    {
+        $this->data['bank_tujuan'] = $namaBank;
+
+        $this->unmountAction();
+        Notification::make()->title('Bank tujuan terpilih')->success()->send();
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        $service = app(PembayaranGajiService::class);
+
+        return $schema
+            ->components([
+                Grid::make(12)
+                    ->extraAttributes(['class' => 'items-stretch'])
+                    ->schema([
+
+                        Section::make('Nomor Bukti Gaji')
+                            ->columnSpan(7)
+                            ->extraAttributes(['class' => 'h-full flex flex-col'])
+                            ->schema([
+                                Grid::make(5)
+                                    ->schema([
+                                        TextInput::make('nomor_bukti')
+                                            ->label('Nomor Bukti')
+                                            ->disabled()
+                                            ->placeholder('Pilih Bukti Gaji...')
+                                            ->columnSpan(2),
+
+                                        TextInput::make('lok')
+                                            ->label('Lok.')
+                                            ->disabled()
+                                            ->columnSpan(1),
+
+                                        DatePicker::make('tgl_proses')
+                                            ->label('Tgl Proses')
+                                            ->displayFormat('d-m-Y')
+                                            ->columnSpan(2)
+                                            ->suffixAction(
+                                                Action::make('cariBukti')
+                                                    ->icon('heroicon-o-magnifying-glass')
+                                                    ->tooltip('Cari Bukti Gaji')
+                                                    ->action(fn () => $this->dispatch('open-list-bukti-gaji')),
+                                            ),
+                                    ]),
+
+                                Grid::make(4)
+                                    ->schema([
+                                        Select::make('bank_kode')
+                                            ->label('Pembayaran Via')
+                                            ->columnSpan(1)
+                                            ->options(fn () => Trbank::query()->pluck('c_bank', 'c_bank')->all())
+                                            ->live(),
+
+                                        TextInput::make('bank_nama')
+                                            ->label('Nama Bank')
+                                            ->disabled()
+                                            ->columnSpan(3),
+                                    ]),
+                            ]),
+
+                        Section::make('Tgl Bukti Media')
+                            ->columnSpan(5)
+                            ->extraAttributes(['class' => 'h-full flex flex-col'])
+                            ->schema([
+                                DatePicker::make('tgl_bukti_media')
+                                    ->label('Tanggal Bukti Media')
+                                    ->displayFormat('d-m-Y')
+                                    ->required()
+                                    ->live(),
+
+                                Grid::make(3)
+                                    ->schema([
+                                        TextInput::make('no_bukti_media_prefix')
+                                            ->label('Org.')
+                                            ->disabled(),
+
+                                        TextInput::make('no_bukti_media')
+                                            ->label('No. Bukti Media')
+                                            ->disabled()
+                                            ->columnSpan(2),
+                                    ]),
+                            ]),
+                    ]),
+
+                TextInput::make('uraian_pembayaran')
+                    ->label('Uraian Pembayaran')
+                    ->required()
+                    ->columnSpanFull(),
+
+                Grid::make(12)
+                    ->extraAttributes(['class' => 'items-stretch'])
+                    ->schema([
+                        Section::make('Project No. (PON)')
+                            ->columnSpan(6)
+                            ->extraAttributes(['class' => 'h-full flex flex-col'])
+                            ->schema([
+
+                                Grid::make(2)
+                                    ->schema([
+                                        TextInput::make('pon_no')
+                                            ->label('Program')
+                                            ->columnSpan(1),
+
+                                        TextInput::make('pon_seq')
+                                            ->label('Sub')
+                                            ->columnSpan(1),
+                                    ]),
+
+                                Grid::make(4)
+                                    ->schema([
+                                        TextInput::make('pon_sub')
+                                            ->label('Versi')
+                                            ->columnSpan(1),
+
+                                        TextInput::make('pon_ket')
+                                            ->label('Nama Project')
+                                            ->columnSpan(3)
+                                            ->suffixAction(
+                                                Action::make('cariPon')
+                                                    ->icon('heroicon-o-magnifying-glass')
+                                                    ->modalHeading('Daftar Project Order Number (PON)')
+                                                    ->modalWidth('3xl')
+                                                    ->modalContent(fn () => view('filament.pages.partials.modal-cari-pon', [
+                                                        'pons' => $service->getLookupPon(),
+                                                    ]))
+                                                    ->modalSubmitAction(false)
+                                                    ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                            ),
+                                    ]),
+
+                                Fieldset::make('Dibayar melalui Rek.')
+                                    ->columns(2)
+                                    ->schema([
+                                        TextInput::make('rek_bayar_no')
+                                            ->label('No. Rekening'),
+
+                                        TextInput::make('rek_bayar_nama')
+                                            ->label('Nama Rekening')
+                                            ->suffixAction(
+                                                Action::make('cariRekBayar')
+                                                    ->icon('heroicon-o-magnifying-glass')
+                                                    ->modalHeading('Daftar Rekening Sumber Kas/Bank')
+                                                    ->modalWidth('3xl')
+                                                    ->modalContent(fn () => view('filament.pages.partials.modal-cari-rek-bayar', [
+                                                        'rekenings' => $service->getLookupRekeningBayar(),
+                                                    ]))
+                                                    ->modalSubmitAction(false)
+                                                    ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                            ),
+                                    ]),
+
+                                TextInput::make('no_giro_cek')
+                                    ->label('Nomor Giro/Cek')
+                                    ->suffixAction(
+                                        Action::make('cariGiro')
+                                            ->icon('heroicon-o-magnifying-glass')
+                                            ->modalHeading('Daftar Bilyet Giro / Cek')
+                                            ->modalWidth('3xl')
+                                            ->modalContent(fn () => view('filament.pages.partials.modal-cari-giro', [
+                                                'giros' => $service->getLookupGiroCek($this->data['rek_bayar_no'] ?? null),
+                                            ]))
+                                            ->modalSubmitAction(false)
+                                            ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                    ),
+                            ]),
+
+                        Section::make('Cara Pembayaran')
+                            ->columnSpan(6)
+                            ->extraAttributes(['class' => 'h-full flex flex-col'])
+                            ->schema([
+
+                                Select::make('cara_pembayaran')
+                                    ->label('Cara Pembayaran')
+                                    ->options(fn () => Trpay::query()->pluck('e_pay', 'c_pay')->all()),
+
+                                Fieldset::make('Penanggung Jwb. Gaji')
+                                    ->columns(6)
+                                    ->schema([
+                                        TextInput::make('pj_kode')
+                                            ->label('NIK')
+                                            ->columnSpan(2),
+
+                                        TextInput::make('pj_nama')
+                                            ->label('Nama')
+                                            ->columnSpan(4)
+                                            ->suffixAction(
+                                                Action::make('cariPj')
+                                                    ->icon('heroicon-o-magnifying-glass')
+                                                    ->modalHeading('Penanggung Jawab Pembayaran')
+                                                    ->modalWidth('2xl')
+                                                    ->modalContent(fn () => view('filament.pages.partials.modal-cari-pj', [
+                                                        'pjs' => $service->getPenanggungJawabOptions(),
+                                                    ]))
+                                                    ->modalSubmitAction(false)
+                                                    ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                            ),
+                                    ]),
+
+                                Grid::make(3)
+                                    ->schema([
+                                        TextInput::make('rek_no')
+                                            ->label('Rekening No.')
+                                            ->columnSpan(2),
+
+                                        TextInput::make('rek_val')
+                                            ->label('Val.')
+                                            ->disabled()
+                                            ->columnSpan(1),
+                                    ]),
+
+                                TextInput::make('bank_tujuan')
+                                    ->label('Nama Bank Tujuan')
+                                    ->suffixAction(
+                                        Action::make('cariBankTujuan')
+                                            ->icon('heroicon-o-magnifying-glass')
+                                            ->modalHeading('Daftar Bank Tujuan')
+                                            ->modalWidth('3xl')
+                                            ->modalContent(fn () => view('filament.pages.partials.modal-cari-bank-tujuan', [
+                                                'banks' => $service->getBankTujuanOptions(),
+                                            ]))
+                                            ->modalSubmitAction(false)
+                                            ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                    ),
+                            ]),
+                    ]),
+            ])
+            ->statePath('data');
+    }
+
+    public function print(): void
+    {
+        if (empty($this->rincianGaji)) {
+            Notification::make()->title('Pilih bukti gaji terlebih dahulu untuk mencetak')->warning()->send();
+
+            return;
+        }
+
+        $this->showPrintModal = true;
+    }
+
+    public function insert(): void
+    {
+        $state = $this->form->getState();
+        $payload = array_merge($this->data ?? [], $state);
+
+        if (empty($this->rincianGaji)) {
+            Notification::make()
+                ->title('Gagal menyimpan')
+                ->body('Rincian gaji belum dimuat. Silakan pilih bukti gaji terlebih dahulu.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        try {
+            $service = app(PembayaranGajiService::class);
+            $user = auth()->user();
+            $username = $user instanceof User ? $user->name : 'CASHOUT';
+
+            $cashout = $service->createPembayaranGaji($payload, $this->rincianGaji, $username);
+
+            $this->data['no_bukti_media'] = $cashout->i_inv_payrecpt;
+
+            Notification::make()
+                ->title('Data Pembayaran Gaji Berhasil Disimpan')
+                ->body("Nomor Bukti Media: {$cashout->i_inv_payrecpt} berhasil diterbitkan.")
+                ->success()
+                ->send();
+        } catch (Throwable $e) {
+            report($e);
+            Notification::make()
+                ->title('Gagal Menyimpan Transaksi')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+            throw $e;
+        }
+    }
+
+    public function update(): void
+    {
+        $noBukti = $this->data['no_bukti_media'] ?? null;
+
+        if (blank($noBukti)) {
+            Notification::make()->title('Belum ada transaksi pembayaran yang dipilih untuk diperbarui')->warning()->send();
+
+            return;
+        }
+
+        try {
+            $service = app(PembayaranGajiService::class);
+            $user = auth()->user();
+            $username = $user instanceof User ? $user->name : 'CASHOUT';
+
+            $service->updatePembayaranGaji($noBukti, $this->data, $username);
+
+            Notification::make()
+                ->title('Data Pembayaran Gaji Berhasil Diperbarui')
+                ->body("Transaksi {$noBukti} berhasil diperbarui.")
+                ->success()
+                ->send();
+        } catch (Throwable $e) {
+            Notification::make()
+                ->title('Gagal memperbarui transaksi')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+        }
+    }
+
+    public function delete(): void
+    {
+        $noBukti = $this->data['no_bukti_media'] ?? null;
+
+        if (blank($noBukti)) {
+            Notification::make()->title('Belum ada transaksi pembayaran yang tersimpan untuk dihapus')->warning()->send();
+
+            return;
+        }
+
+        try {
+            $service = app(PembayaranGajiService::class);
+            $service->deletePembayaranGaji($noBukti);
+
+            $this->mount();
+
+            Notification::make()
+                ->title('Transaksi berhasil dihapus')
+                ->body("Transaksi {$noBukti} telah dibatalkan.")
+                ->success()
+                ->send();
+        } catch (Throwable $e) {
+            Notification::make()
+                ->title('Gagal menghapus')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+        }
+    }
+
+    public function cancel(): void
+    {
+        $this->mount();
+        Notification::make()->title('Form pembayaran gaji di-reset')->warning()->send();
+    }
+
+    public function close(): void
+    {
+        $this->redirect(filament()->getHomeUrl());
+    }
+}

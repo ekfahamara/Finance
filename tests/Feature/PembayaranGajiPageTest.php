@@ -1,0 +1,133 @@
+<?php
+
+use App\Filament\Pages\PembayaranGaji;
+use App\Models\TmCashout;
+use App\Models\TmCashoutItem;
+use App\Models\Tmempsalpay;
+use App\Models\User;
+use Database\Seeders\PembayaranGajiSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Livewire;
+
+uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->seed(PembayaranGajiSeeder::class);
+
+    $this->user = User::factory()->create();
+    $this->actingAs($this->user);
+
+    Tmempsalpay::query()->create([
+        'd_proc_gaji' => '2026-05-31',
+        'c_org_cur' => '50H00',
+        'i_inv_gaji' => 'INV-2026-001',
+        'c_bank_gaji' => 'BCA',
+        'c_emp_payloc' => '01',
+        'v_emp_tunjgaji' => 50000000.00,
+        'v_emp_potgaji' => 2500000.00,
+        'v_emp_gaji' => 47500000.00,
+    ]);
+});
+
+it('renders the pembayaran gaji page successfully', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->assertSuccessful()
+        ->assertSee('Pembayaran Gaji')
+        ->assertSee('Rincian Gaji (Rekap per Unit Organisasi)');
+});
+
+it('initializes with default sequence and values', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->assertSet('data.no_bukti_media_prefix', 'KU0000')
+        ->assertSet('data.rek_no', 'TERLAMPIR')
+        ->assertSet('data.rek_val', 'IDR')
+        ->assertSet('data.cara_pembayaran', 'TRF');
+});
+
+it('loads rincian gaji when bukti gaji is selected', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->assertSet('data.tgl_proses', '2026-05-31')
+        ->assertSet('data.bank_kode', 'BCA')
+        ->assertSet('data.bank_nama', 'BANK CENTRAL ASIA TBK')
+        ->assertCount('rincianGaji', 1);
+});
+
+it('updates form fields through modal selection handlers', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->call('pilihPon', 'GS', '001', '01', 'Pengembangan N219')
+        ->assertSet('data.pon_no', 'GS')
+        ->assertSet('data.pon_seq', '001')
+        ->assertSet('data.pon_sub', '01')
+        ->assertSet('data.pon_ket', 'Pengembangan N219')
+        ->call('pilihRekBayar', '0012399881', 'BANK CENTRAL ASIA TBK', 'BCA', 'IDR')
+        ->assertSet('data.rek_bayar_no', '0012399881')
+        ->assertSet('data.rek_bayar_nama', 'BANK CENTRAL ASIA TBK')
+        ->assertSet('data.rek_val', 'IDR')
+        ->call('pilihGiro', 'BG-2605-00101')
+        ->assertSet('data.no_giro_cek', 'BG-2605-00101')
+        ->call('pilihPj', '130008', 'BAGIAN PEMBAYARAN GAJI (CASHOUT)')
+        ->assertSet('data.pj_kode', '130008')
+        ->assertSet('data.pj_nama', 'BAGIAN PEMBAYARAN GAJI (CASHOUT)')
+        ->call('pilihBankTujuan', 'BANK CENTRAL ASIA TBK')
+        ->assertSet('data.bank_tujuan', 'BANK CENTRAL ASIA TBK');
+});
+
+it('inserts cashout transaction and detail items into database', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->set('data.uraian_pembayaran', 'Pembayaran Gaji Bulan Mei 2026')
+        ->call('insert');
+
+    expect(TmCashout::query()->count())->toBe(1);
+    expect(TmCashoutItem::query()->count())->toBe(1);
+
+    $cashout = TmCashout::query()->first();
+    expect($cashout->c_org_payrecpt)->toBe('KU0000');
+    expect($cashout->v_inv_payrecpt)->toEqual(47500000.00);
+});
+
+it('opens print modal when print action is triggered', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->call('print')
+        ->assertSet('showPrintModal', true);
+});
+
+it('updates transaction details on update action', function () {
+    $component = Livewire::test(PembayaranGaji::class)
+        ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->set('data.uraian_pembayaran', 'Pembayaran Awal')
+        ->call('insert');
+
+    $noBukti = TmCashout::query()->first()->i_inv_payrecpt;
+
+    $component->set('data.uraian_pembayaran', 'Pembayaran Revisi')
+        ->call('update');
+
+    expect(TmCashout::query()->where('i_inv_payrecpt', $noBukti)->first()->e_inv_payrecpt)
+        ->toBe('Pembayaran Revisi');
+});
+
+it('deletes transaction and resets state on delete action', function () {
+    $component = Livewire::test(PembayaranGaji::class)
+        ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->set('data.uraian_pembayaran', 'Pembayaran Akan Dihapus')
+        ->call('insert');
+
+    expect(TmCashout::query()->count())->toBe(1);
+
+    $component->call('delete');
+
+    expect(TmCashout::query()->count())->toBe(0);
+    expect(TmCashoutItem::query()->count())->toBe(0);
+});
+
+it('resets form state on cancel action', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->assertSet('data.bank_kode', 'BCA')
+        ->call('cancel')
+        ->assertSet('data.bank_kode', '')
+        ->assertCount('rincianGaji', 0);
+});
