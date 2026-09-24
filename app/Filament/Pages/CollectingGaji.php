@@ -894,6 +894,16 @@ class CollectingGaji extends Page
             return;
         }
 
+        if ($jumlahBaris === 0) {
+            Notification::make()
+                ->warning()
+                ->title('Tidak ada baris TMEMPSALPAY yang cocok dengan filter.')
+                ->body('Pastikan Tanggal, No. Bukti, Bank/Kas, dan Lokasi sesuai data periode ini.')
+                ->send();
+
+            return;
+        }
+
         Notification::make()
             ->success()
             ->title("Delete berhasil, {$jumlahBaris} baris TMEMPSALPAY dihapus.")

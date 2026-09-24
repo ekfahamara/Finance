@@ -296,7 +296,7 @@ class TmempSalPayRepository
             'DELETE FROM tmempsalpay
              WHERE d_proc_gaji = ?
                AND i_inv_gaji LIKE ?
-               AND c_org_id = ?
+               AND c_org_id = ? OR c_org_id IS NULL
                AND c_bank_gaji LIKE ?
                AND c_emp_payloc LIKE ?',
             [
