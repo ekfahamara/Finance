@@ -8,7 +8,7 @@ use Illuminate\Database\Seeder;
 class TrorgSeeder extends Seeder
 {
     /**
-     * Import data uji dari trorg.csv (35 baris) yang diberikan.
+     * Import data uji dari trorg.csv (62 baris: CF + IT) yang diberikan.
      * Header CSV: C_ORG_CUR, N_ORG
      */
     public function run(): void
@@ -28,6 +28,10 @@ class TrorgSeeder extends Seeder
         $rows = [];
 
         while (($data = fgetcsv($handle)) !== false) {
+            if (count($data) < 2 || trim($data[0]) === '') {
+                continue;
+            }
+
             $rows[] = [
                 'c_org_cur' => trim($data[0]),
                 'n_org' => trim($data[1]),
