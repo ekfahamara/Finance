@@ -34,3 +34,30 @@ CF7100,Bidang Pemeriksaan dan Verifikasi Perpajakan
 CF7200,Bidang Pelaporan Pajak Penghasilan dan Pajak Pertambahan Nilai
 CF7300,Bidang Perencanaan dan Pelaporan Pajak Perusahaan
 CF7400,Bidang Pengelolaan Asuransi Korporat
+IT0000,	Divisi Teknologi Informasi
+IT1000,	Departemen Perencanaan dan Tata Kelola Teknologi Informasi
+IT1100,	Bidang Perencanaan Teknologi Informasi
+IT1200,	Bidang Arsitektur dan Standardisasi TI
+IT1300,	Bidang Tata Kelola dan Kepatuhan TI
+IT1400,	Bidang Manajemen Risiko Teknologi Informasi
+IT2000,	Departemen Pengembangan Sistem Informasi
+IT2100,	Bidang Pengembangan Aplikasi Korporat
+IT2200,	Bidang Pengembangan Aplikasi Bisnis
+IT2300,	Bidang Pengembangan Integrasi dan API
+IT2400,	Bidang Pengujian dan Quality Assurance
+IT3000,	Departemen Infrastruktur dan Operasional TI
+IT3100,	Bidang Infrastruktur Server dan Data Center
+IT3200,	Bidang Jaringan dan Komunikasi Data
+IT3300,	Bidang Database dan Middleware
+IT3400,	Bidang Operasional dan Monitoring Sistem
+IT4000,	Departemen Keamanan Informasi
+IT4100,	Bidang Keamanan Infrastruktur TI
+IT4200,	Bidang Keamanan Aplikasi dan Data
+IT4300,	Bidang Monitoring dan Penanganan Insiden Keamanan
+IT4400,	Bidang Governance, Risk and Compliance Keamanan Informasi
+IT5000,	Departemen Layanan dan Dukungan Teknologi Informasi
+IT5100,	Bidang Service Desk dan Dukungan Pengguna
+IT5200,	Bidang Manajemen Aset dan Perangkat TI
+IT5300,	Bidang Manajemen Layanan Teknologi Informasi
+IT5400,	Bidang Dukungan Aplikasi dan Operasional Bisnis
+
