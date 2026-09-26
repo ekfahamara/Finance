@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Trorgechl;
 use App\Repositories\ThempSalRefRepository;
 use App\Repositories\TmempSalPayRepository;
 use App\Repositories\TmownerRepository;
 use App\Repositories\VempSalPayEmpRepository;
 use App\Repositories\VempSalPayRepository;
-use App\Models\Trorgechl;
 use Illuminate\Support\Collection;
 
 final class CollectingGajiService
@@ -24,7 +24,7 @@ final class CollectingGajiService
         private readonly VempSalPayEmpRepository $vempSalPayEmpRepo,
         private readonly ThempSalRefRepository $thempSalRefRepo,
         private readonly TmownerRepository $tmOwnerRepo,
-      
+
     ) {}
 
     /**
@@ -37,14 +37,51 @@ final class CollectingGajiService
     public function getDropdownOptions(
         string $tanggalProsesGaji
     ): array {
+        $noBukti = $this->repo
+            ->findDistinctNoBukti($tanggalProsesGaji);
+
+        if (! empty($noBukti)) {
+            return [
+                'noBukti' => $noBukti,
+                'bankKas' => collect(
+                    $this->repo->findDistinctBankGaji(
+                        $tanggalProsesGaji
+                    )
+                )
+                    ->mapWithKeys(
+                        fn ($value) => [
+                            $value => self::BANK_LABELS[$value] ?? $value,
+                        ]
+                    )
+                    ->all(),
+
+                'lokasi' => collect(
+                    $this->repo->findDistinctLokasi(
+                        $tanggalProsesGaji
+                    )
+                )
+                    ->mapWithKeys(
+                        fn ($value) => [
+                            $value => $value,
+                        ]
+                    )
+                    ->all(),
+            ];
+        }
+
+        /*
+         * Fallback tingkat-3: tanggal tanpa VEMPSALPAY memakai
+         * VEMPSALPAYEMP. Pemicu cukup noBukti kosong — bila tanggal
+         * tak punya baris vempsalpay, ketiganya kosong bersama
+         * sehingga satu tanggal selalu satu sumber.
+         */
         return [
-            'noBukti' => $this->repo
+            'noBukti' => $this->vempSalPayEmpRepo
                 ->findDistinctNoBukti($tanggalProsesGaji),
 
             'bankKas' => collect(
-                $this->repo->findDistinctBankGaji(
-                    $tanggalProsesGaji
-                )
+                $this->vempSalPayEmpRepo
+                    ->findDistinctBankGaji($tanggalProsesGaji)
             )
                 ->mapWithKeys(
                     fn ($value) => [
@@ -54,9 +91,8 @@ final class CollectingGajiService
                 ->all(),
 
             'lokasi' => collect(
-                $this->repo->findDistinctLokasi(
-                    $tanggalProsesGaji
-                )
+                $this->vempSalPayEmpRepo
+                    ->findDistinctLokasi($tanggalProsesGaji)
             )
                 ->mapWithKeys(
                     fn ($value) => [
@@ -78,11 +114,21 @@ final class CollectingGajiService
             7
         );
 
-        return $this->repo->findByPeriode(
+        $result = $this->repo->findByPeriode(
             periode: $periode,
             bankKas: $bankKas,
             lokasi: $lokasi,
         );
+
+        if ($result->isEmpty()) {
+            return $this->vempSalPayEmpRepo->findDaftarBukti(
+                periode: $periode,
+                bankKas: $bankKas,
+                lokasi: $lokasi,
+            );
+        }
+
+        return $result;
     }
 
     /**
@@ -145,6 +191,19 @@ final class CollectingGajiService
             lokasiBayar: $lokasi,
         );
 
+        /*
+         * Fallback tingkat-3: bila TMEMPSALPAY maupun VEMPSALPAY
+         * kosong untuk filter ini, agregasi dari VEMPSALPAYEMP.
+         */
+        if ($rows->isEmpty()) {
+            $rows = $this->vempSalPayEmpRepo->findRekapFallback(
+                tanggalProsesGaji: $tanggalProsesGaji,
+                bankKas: $bankKas,
+                lokasi: $lokasi,
+                nomorBukti: $nomorBukti,
+            );
+        }
+
         return [
             'sudah_ada' => false,
             'rows' => $rows
@@ -183,7 +242,7 @@ final class CollectingGajiService
             );
         }
 
-        return $this->tmemSalPayRepo
+        $jumlahBaris = $this->tmemSalPayRepo
             ->insertFromVempSalPay(
                 periodeGaji: $tanggalProsesGaji,
                 nomorBuktiGaji: $nomorBukti,
@@ -191,6 +250,34 @@ final class CollectingGajiService
                 lokasiBayar: $lokasi,
                 iUser: $iUser,
             );
+
+        /*
+         * Fallback tingkat-3: bila VEMPSALPAY kosong untuk filter
+         * ini, sisipkan dari VEMPSALPAYEMP. Prioritas tetap
+         * vempsalpay dulu.
+         */
+        if ($jumlahBaris === 0) {
+            $jumlahBaris = $this->tmemSalPayRepo
+                ->insertFromVempSalPayEmp(
+                    periodeGaji: $tanggalProsesGaji,
+                    nomorBuktiGaji: $nomorBukti,
+                    bankGaji: $bankKas,
+                    lokasiBayar: $lokasi,
+                    iUser: $iUser,
+                );
+        }
+
+        /*
+         * Kedua sumber kosong: tolak dengan pesan jelas
+         * daripada notifikasi sukses palsu.
+         */
+        if ($jumlahBaris === 0) {
+            throw new \RuntimeException(
+                'Tidak ada baris sumber (VEMPSALPAY maupun VEMPSALPAYEMP) yang cocok dengan filter ini sehingga tidak ada yang di-insert.'
+            );
+        }
+
+        return $jumlahBaris;
     }
 
     /**
@@ -320,6 +407,7 @@ final class CollectingGajiService
             ->values()
             ->all();
     }
+
     /**
      * @return array<string, string> c_org_echl => e_org_echl
      */
