@@ -176,7 +176,8 @@ class TmempSalPayRepository
             ->groupBy(
                 'a.c_org_cur',
                 'b.n_org',
-                'a.c_emp_payloc'
+                'a.c_emp_payloc',
+                'a.c_cost'
             )
             ->orderByRaw('1, 2, 4')
             ->get();

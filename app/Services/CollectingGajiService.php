@@ -7,6 +7,7 @@ use App\Repositories\TmempSalPayRepository;
 use App\Repositories\TmownerRepository;
 use App\Repositories\VempSalPayEmpRepository;
 use App\Repositories\VempSalPayRepository;
+use App\Models\Trorgechl;
 use Illuminate\Support\Collection;
 
 final class CollectingGajiService
@@ -23,6 +24,7 @@ final class CollectingGajiService
         private readonly VempSalPayEmpRepository $vempSalPayEmpRepo,
         private readonly ThempSalRefRepository $thempSalRefRepo,
         private readonly TmownerRepository $tmOwnerRepo,
+      
     ) {}
 
     /**
@@ -316,6 +318,16 @@ final class CollectingGajiService
                 'nama' => (string) ($item->n_emp_own2 ?? ''),
             ])
             ->values()
+            ->all();
+    }
+    /**
+     * @return array<string, string> c_org_echl => e_org_echl
+     */
+    public function getEselonNameMap(): array
+    {
+        return Trorgechl::query()
+            ->pluck('e_org_echl', 'c_org_echl')
+            ->map(fn ($value) => trim((string) $value))
             ->all();
     }
 }
