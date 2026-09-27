@@ -9,11 +9,11 @@
         .periode { text-align: center; font-size: 11px; margin: 0 0 10px 0; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
         th, td { border: 1px solid #000; padding: 4px 6px; }
-        th { background: #17365D; color: #fff; font-weight: bold; text-align: center; }
+        th { background: #6992d1; color: #fff; font-weight: bold; text-align: center; }
         td.num { text-align: right; }
         td.ctr { text-align: center; }
-        tr.total td { font-weight: bold; background: #FFF2CC; }
-        tr.subhead td { font-weight: bold; background: #DCE6F1; }
+        tr.total td { font-weight: bold; background:#F0F0F0; }
+        tr.subhead td { font-weight: bold; background:#E8EEF7; }
         .info td { border: none; padding: 1px 4px; }
         .ttd { margin-top: 18px; }
         .ttd td { border: none; text-align: center; width: 50%; }

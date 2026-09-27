@@ -2,13 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Actions\CollectingGaji\GenerateCollectingGajiPdfAction;
 use App\Services\CollectingGajiService;
 use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Illuminate\Support\Carbon;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class CollectingGaji extends Page
 {
@@ -665,138 +664,29 @@ class CollectingGaji extends Page
             return;
         }
 
-        $eselonNames = $this->getService()->getEselonNameMap();
-
-        if ($this->jenisPrint === 'rekap') {
-            $rows = [];
-            $no = 1;
-
-            foreach (
-                collect($this->rekapCostCenter)->groupBy('org_echl') as $echl => $items
-            ) {
-                $kode = $echl === '' || $echl === null ? '-' : (string) $echl;
-
-                $rows[] = [
-                    'no' => $no++,
-                    'kd_esl' => $kode,
-                    'nama_eselon' => $eselonNames[$kode] ?? $kode,
-                    'besar_gaji' => (float) $items->sum('besar_gaji'),
-                    'potongan' => (float) $items->sum('pihak_lain'),
-                    'jumlah_dibayar' => (float) $items->sum('yang_bersangkutan'),
-                ];
-            }
-
-            $rows = collect($rows)->sortBy('kd_esl')->values()->all();
-
-            foreach ($rows as $i => &$r) {
-                $r['no'] = $i + 1;
-            }
-
-            unset($r);
-        } else {
-            $rows = [];
-
-            foreach ($this->rekapCostCenter as $rekap) {
-                $detail = $this->getService()->getDetailKaryawan(
-                    tanggalProsesGaji: (string) $this->tanggalProsesGaji,
-                    orgCur: (string) $rekap['org_cur'],
-                    bankKas: $this->bankKas,
-                    lokasi: $this->lokasi,
-                    nomorBukti: $this->noBuktiGaji,
-                );
-
-                $rows[] = [
-                    'cost_center' => (string) $rekap['cost_center'],
-                    'items' => $detail['rows'],
-                    'sub_besar' => $detail['total_besar_gaji'],
-                    'sub_pot' => $detail['total_pihak_lain'],
-                    'sub_bayar' => $detail['total_yang_bersangkutan'],
-                ];
-            }
-        }
-
-        $bankNames = [
-            'BBD' => 'BANK MANDIRI',
-            'BNI' => 'BANK NEGARA INDONESIA',
-            'BRI' => 'BANK RAKYAT INDONESIA',
-        ];
-        $bankNama = $bankNames[$this->bankKas ?? ''] ?? ($this->bankKas ?? '-');
-
-        $carbon = Carbon::parse((string) $this->tanggalProsesGaji);
-
-        $judul = 'REKAPITULASI PEMBAYARAN VIA '
-            .$bankNama
-            .' ('.($this->lokasi ?? '-').')'
-            .' BULAN '.$carbon->format('m')
-            .' TAHUN '.$carbon->format('Y');
-
-        if ($this->jenisPrint !== 'rincian') {
-            // judul rekap tanpa embel-embel
-        } else {
-            $judul .= ' - RINCIAN PER NIK';
-        }
-
-        $otorisatorJabatan = collect($this->daftarOtorisator)
-            ->firstWhere('nik', $this->otorisatorNIK)['jabatan'] ?? '-';
-
-        $info = [
-            'judul' => $judul,
-            'periode' => $this->namaBulanIndonesia((string) $this->tanggalProsesGaji),
-            'tanggal' => $carbon->format('d/m/Y'),
-            'noBukti' => $this->noBuktiGaji ?? '-',
-            'bank' => ($this->bankKas ?? '-').' - '.$bankNama,
-            'lokasi' => $this->lokasi ?? '-',
-            'otorisator' => $this->otorisatorNIK.' - '.$this->otorisatorNama.' ('.$otorisatorJabatan.')',
-            'originator' => $this->originatorNIK.' - '.$this->originatorNama,
-            'printedBy' => auth()->user()->name ?? 'System',
-            'printedAt' => now('Asia/Jakarta')->format('d/m/Y H:i'),
-        ];
-
-        $filename = sprintf(
-            'Collecting_Gaji_%s_%s_%s_%s.pdf',
-            $carbon->format('Ymd'),
-            $this->bankKas ?? 'ALL',
-            $this->lokasi ?? 'ALL',
-            $this->jenisPrint
+        $out = app(GenerateCollectingGajiPdfAction::class)->handle(
+            [
+                'tanggalProsesGaji' => (string) $this->tanggalProsesGaji,
+                'bankKas' => $this->bankKas,
+                'lokasi' => $this->lokasi,
+                'nomorBukti' => $this->noBuktiGaji,
+            ],
+            $this->rekapCostCenter,
+            $this->jenisPrint,
+            $this->otorisatorNIK,
+            $this->otorisatorNama,
+            $this->originatorNIK,
+            $this->originatorNama,
+            $this->daftarOtorisator,
+            auth()->user()->name ?? 'System',
         );
-
-        $pdfContent = Pdf::loadView('pdf.collecting-gaji', [
-            'judul' => $judul,
-            'info' => $info,
-            'rows' => $rows,
-            'jenis' => $this->jenisPrint,
-        ])
-            ->setPaper('a4', 'portrait')
-            ->output();
 
         return response()->streamDownload(
-            fn () => print($pdfContent),
-            $filename,
+            fn () => print ($out['pdf']),
+            $out['filename'],
             ['Content-Type' => 'application/pdf']
         );
-    
-        
-        //     ->success()
-        //     ->title('Pilihan cetak dikonfirmasi.')
-        //     ->body(
-        //         'Otorisator: '
-        //         .$this->otorisatorNIK
-        //         .' - '
-        //         .$this->otorisatorNama
-        //         .' | Originator: '
-        //         .$this->originatorNIK
-        //         .' - '
-        //         .$this->originatorNama
-        //         .' | Jenis: '
-        //         .(
-        //             $this->jenisPrint === 'rekap'
-        //                 ? 'Rekapitulasi'
-        //                 : 'Rincian per NIK'
-        //         )
-        //     )
-        //     ->send();
     }
-
 
     /*
     |--------------------------------------------------------------------------
@@ -952,25 +842,7 @@ class CollectingGaji extends Page
      */
     private function parseOrgEselon(): array
     {
-        if (blank($this->orgEselonInput)) {
-            return [];
-        }
-
-        $values = preg_split(
-            '/[\s,;]+/',
-            trim((string) $this->orgEselonInput)
-        );
-
-        if ($values === false) {
-            return [];
-        }
-
-        return collect($values)
-            ->map(fn ($value) => trim((string) $value))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        return $this->getService()->parseOrgEselon($this->orgEselonInput);
     }
 
     /*
@@ -1100,25 +972,6 @@ class CollectingGaji extends Page
     public function namaBulanIndonesia(
         string $tanggal
     ): string {
-        $bulanIndonesia = [
-            1 => 'Januari',
-            2 => 'Februari',
-            3 => 'Maret',
-            4 => 'April',
-            5 => 'Mei',
-            6 => 'Juni',
-            7 => 'Juli',
-            8 => 'Agustus',
-            9 => 'September',
-            10 => 'Oktober',
-            11 => 'November',
-            12 => 'Desember',
-        ];
-
-        $carbon = Carbon::parse($tanggal);
-
-        return $bulanIndonesia[(int) $carbon->format('n')]
-            .' '
-            .$carbon->format('Y');
+        return $this->getService()->namaBulanIndonesia($tanggal);
     }
 }

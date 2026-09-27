@@ -2,12 +2,13 @@
 
 namespace App\Services;
 
-use App\Models\Trorgechl;
 use App\Repositories\ThempSalRefRepository;
 use App\Repositories\TmempSalPayRepository;
 use App\Repositories\TmownerRepository;
+use App\Repositories\TrorgRepository;
 use App\Repositories\VempSalPayEmpRepository;
 use App\Repositories\VempSalPayRepository;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 final class CollectingGajiService
@@ -24,7 +25,7 @@ final class CollectingGajiService
         private readonly VempSalPayEmpRepository $vempSalPayEmpRepo,
         private readonly ThempSalRefRepository $thempSalRefRepo,
         private readonly TmownerRepository $tmOwnerRepo,
-
+        private readonly TrorgRepository $trorgRepo,
     ) {}
 
     /**
@@ -413,9 +414,134 @@ final class CollectingGajiService
      */
     public function getEselonNameMap(): array
     {
-        return Trorgechl::query()
-            ->pluck('e_org_echl', 'c_org_echl')
+        return $this->trorgRepo->eselonNameMap();
+    }
+
+    public static function bankFullName(?string $bankKas): string
+    {
+        $bankNames = [
+            'BBD' => 'BANK MANDIRI',
+            'BNI' => 'BANK NEGARA INDONESIA',
+            'BRI' => 'BANK RAKYAT INDONESIA',
+        ];
+
+        return $bankNames[$bankKas ?? ''] ?? ($bankKas ?? '-');
+    }
+
+    public function namaBulanIndonesia(
+        string $tanggal
+    ): string {
+        $bulanIndonesia = [
+            1 => 'Januari',
+            2 => 'Februari',
+            3 => 'Maret',
+            4 => 'April',
+            5 => 'Mei',
+            6 => 'Juni',
+            7 => 'Juli',
+            8 => 'Agustus',
+            9 => 'September',
+            10 => 'Oktober',
+            11 => 'November',
+            12 => 'Desember',
+        ];
+
+        $carbon = Carbon::parse($tanggal);
+
+        return $bulanIndonesia[(int) $carbon->format('n')]
+            .' '
+            .$carbon->format('Y');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function parseOrgEselon(?string $orgEselonInput): array
+    {
+        if (blank($orgEselonInput)) {
+            return [];
+        }
+
+        $values = preg_split(
+            '/[\s,;]+/',
+            trim((string) $orgEselonInput)
+        );
+
+        if ($values === false) {
+            return [];
+        }
+
+        return collect($values)
             ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->unique()
+            ->values()
             ->all();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @param  array<string, string>  $eselonNames
+     * @return array<int, array<string, mixed>>
+     */
+    public function buildRekapPdfRows(array $rekapCostCenter, array $eselonNames): array
+    {
+        $rows = [];
+        $no = 1;
+
+        foreach (
+            collect($rekapCostCenter)->groupBy('org_echl') as $echl => $items
+        ) {
+            $kode = $echl === '' || $echl === null ? '-' : (string) $echl;
+
+            $rows[] = [
+                'no' => $no++,
+                'kd_esl' => $kode,
+                'nama_eselon' => $eselonNames[$kode] ?? $kode,
+                'besar_gaji' => (float) $items->sum('besar_gaji'),
+                'potongan' => (float) $items->sum('pihak_lain'),
+                'jumlah_dibayar' => (float) $items->sum('yang_bersangkutan'),
+            ];
+        }
+
+        $rows = collect($rows)->sortBy('kd_esl')->values()->all();
+
+        foreach ($rows as $i => &$r) {
+            $r['no'] = $i + 1;
+        }
+
+        unset($r);
+
+        return $rows;
+    }
+
+    /**
+     * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @return array<int, array<string, mixed>>
+     */
+    public function buildRincianPdfRows(array $filter, array $rekapCostCenter): array
+    {
+        $rows = [];
+
+        foreach ($rekapCostCenter as $rekap) {
+            $detail = $this->getDetailKaryawan(
+                tanggalProsesGaji: (string) $filter['tanggalProsesGaji'],
+                orgCur: (string) $rekap['org_cur'],
+                bankKas: $filter['bankKas'],
+                lokasi: $filter['lokasi'],
+                nomorBukti: $filter['nomorBukti'],
+            );
+
+            $rows[] = [
+                'cost_center' => (string) $rekap['cost_center'],
+                'items' => $detail['rows'],
+                'sub_besar' => $detail['total_besar_gaji'],
+                'sub_pot' => $detail['total_pihak_lain'],
+                'sub_bayar' => $detail['total_yang_bersangkutan'],
+            ];
+        }
+
+        return $rows;
     }
 }

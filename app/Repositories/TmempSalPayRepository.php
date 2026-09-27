@@ -213,14 +213,13 @@ class TmempSalPayRepository
             ->exists();
     }
 
-    public function insertFromVempSalPay(
-        string $periodeGaji,
-        string $nomorBuktiGaji,
-        string $bankGaji,
-        string $lokasiBayar,
-        string $iUser,
-    ): int {
-        $sql = <<<'SQL'
+    private function buildInsertSql(string $source): string
+    {
+        if (! in_array($source, ['vempsalpay', 'vempsalpayemp'], true)) {
+            throw new \InvalidArgumentException('Invalid source table.');
+        }
+
+        return <<<"SQL"
             INSERT INTO tmempsalpay (
                 d_proc_gaji,
                 c_bank_gaji,
@@ -264,7 +263,7 @@ class TmempSalPayRepository
                 '-',
                 '-',
                 '-'
-            FROM vempsalpay
+            FROM {$source}
             WHERE d_proc_gaji = ?
               AND i_jour LIKE ?
               AND c_bank_gaji LIKE ?
@@ -277,8 +276,16 @@ class TmempSalPayRepository
                 c_cost,
                 i_jour
             SQL;
+    }
 
-        return DB::affectingStatement($sql, [
+    public function insertFromVempSalPay(
+        string $periodeGaji,
+        string $nomorBuktiGaji,
+        string $bankGaji,
+        string $lokasiBayar,
+        string $iUser,
+    ): int {
+        return DB::affectingStatement($this->buildInsertSql('vempsalpay'), [
             $iUser,
             $periodeGaji,
             $nomorBuktiGaji,
@@ -302,65 +309,7 @@ class TmempSalPayRepository
         string $lokasiBayar,
         string $iUser,
     ): int {
-        $sql = <<<'SQL'
-            INSERT INTO tmempsalpay (
-                d_proc_gaji,
-                c_bank_gaji,
-                c_emp_payloc,
-                c_org_cur,
-                c_cost,
-                i_inv_gaji,
-                c_cy,
-                v_emp_tunjgaji,
-                v_emp_potgaji,
-                v_emp_gaji,
-                c_org_id,
-                c_sal_paystat,
-                c_org_payrecpt,
-                i_inv_payrecpt,
-                d_inv_payrecpt,
-                i_entry,
-                d_entry,
-                c_pot_paystat,
-                c_org_payrecpt1,
-                i_inv_payrecpt1
-            )
-            SELECT
-                d_proc_gaji,
-                c_bank_gaji,
-                c_emp_payloc,
-                c_org_cur,
-                c_cost,
-                i_jour,
-                'IDR',
-                SUM(v_emp_tunjgaji),
-                SUM(v_emp_potgaji),
-                SUM(v_emp_tunjgaji) - SUM(v_emp_potgaji),
-                'CO',
-                '-',
-                '-',
-                '-',
-                NULL,
-                ?,
-                CURRENT_TIMESTAMP,
-                '-',
-                '-',
-                '-'
-            FROM vempsalpayemp
-            WHERE d_proc_gaji = ?
-              AND i_jour LIKE ?
-              AND c_bank_gaji LIKE ?
-              AND c_emp_payloc LIKE ?
-            GROUP BY
-                d_proc_gaji,
-                c_bank_gaji,
-                c_emp_payloc,
-                c_org_cur,
-                c_cost,
-                i_jour
-            SQL;
-
-        return DB::affectingStatement($sql, [
+        return DB::affectingStatement($this->buildInsertSql('vempsalpayemp'), [
             $iUser,
             $periodeGaji,
             $nomorBuktiGaji,

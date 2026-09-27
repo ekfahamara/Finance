@@ -3,6 +3,7 @@
 namespace App\Repositories;
 
 use App\Models\Trorg;
+use App\Models\Trorgechl;
 use Illuminate\Support\Facades\Cache;
 
 final class TrorgRepository
@@ -29,5 +30,16 @@ final class TrorgRepository
     public static function flushCache(): void
     {
         Cache::forget('gaji:org_options');
+    }
+
+    /**
+     * @return array<string, string> c_org_echl => e_org_echl
+     */
+    public function eselonNameMap(): array
+    {
+        return Trorgechl::query()
+            ->pluck('e_org_echl', 'c_org_echl')
+            ->map(fn ($value) => trim((string) $value))
+            ->all();
     }
 }
