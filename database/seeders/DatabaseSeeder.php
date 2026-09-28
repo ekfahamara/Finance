@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             VororgSeeder::class,
             TmbdgtPlafondSeeder::class,
             TrorgSeeder::class,
+            TrorgechlSeeder::class,
             TmempsalpaySeeder::class,
             PembayaranGajiSeeder::class,
             CollectingGajiSeeder::class,

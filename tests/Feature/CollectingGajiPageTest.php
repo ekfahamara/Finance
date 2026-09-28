@@ -143,6 +143,10 @@ test('delete collecting gaji removes from tmempsalpay', function () {
 test('print opens modal and populates otorisator and originator', function () {
     Livewire::test(CollectingGaji::class)
         ->set('tanggalProsesGaji', '2025-03-21')
+        ->set('noBuktiGaji', '25/03/BG/00001')
+        ->set('bankKas', 'BBD')
+        ->set('lokasi', 'KP2')
+        ->call('showRekapCostCenter')
         ->call('print')
         ->assertDispatched('open-modal', id: 'print-transaksi-gaji')
         ->assertSet('daftarOtorisator', fn ($list) => count($list) > 0)
@@ -152,8 +156,7 @@ test('print opens modal and populates otorisator and originator', function () {
         ->assertSet('otorisatorNIK', '140300')
         ->assertSet('originatorNIK', '150155')
         ->call('konfirmasiCetak')
-        ->assertDispatched('close-modal', id: 'print-transaksi-gaji')
-        ->assertNotified();
+        ->assertDispatched('close-modal', id: 'print-transaksi-gaji');
 });
 
 test('cancel resets all properties', function () {
@@ -167,4 +170,88 @@ test('cancel resets all properties', function () {
         ->assertSet('lokasi', null)
         ->assertSet('dataLoaded', false)
         ->assertDispatched('form-direset');
+});
+
+test('showRekapCostCenter falls back to vempsalpayemp for emp-only dates', function () {
+    Tmempsalpay::query()
+        ->whereDate('d_proc_gaji', '2025-03-24')
+        ->where('c_bank_gaji', 'BNI')
+        ->where('c_emp_payloc', 'KP2')
+        ->delete();
+
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-03-24')
+        ->set('noBuktiGaji', '25/03/BG/00001')
+        ->set('bankKas', 'BNI')
+        ->set('lokasi', 'KP2')
+        ->call('showRekapCostCenter')
+        ->assertSet('dataLoaded', true)
+        ->assertSet('dataSudahAda', false)
+        ->assertSet('rekapCostCenter', function ($rows) {
+            expect($rows)->toHaveCount(4);
+
+            $orgs = collect($rows)->pluck('org_cur')->sort()->values()->all();
+            expect($orgs)->toEqual(['CF3100', 'CF4300', 'IT1200', 'IT4100']);
+
+            return true;
+        });
+});
+
+test('dropdown options fall back to vempsalpayemp for dates without vempsalpay', function () {
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-03-24')
+        ->assertSet('noBuktiOptions', fn ($options) => in_array('25/03/BG/00001', $options))
+        ->assertSet('bankKasOptions', fn ($options) => array_key_exists('BNI', $options))
+        ->assertSet('lokasiOptions', fn ($options) => in_array('KP2', $options));
+});
+
+test('insert on emp-only date inserts from vempsalpayemp', function () {
+    Tmempsalpay::query()
+        ->whereDate('d_proc_gaji', '2025-03-24')
+        ->where('c_bank_gaji', 'BNI')
+        ->where('c_emp_payloc', 'KP2')
+        ->delete();
+
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-03-24')
+        ->set('noBuktiGaji', '25/03/BG/00001')
+        ->set('bankKas', 'BNI')
+        ->set('lokasi', 'KP2')
+        ->call('showRekapCostCenter')
+        ->assertSet('dataSudahAda', false)
+        ->call('insert')
+        ->assertNotified()
+        ->assertSet('dataSudahAda', true)
+        ->assertSet('rekapCostCenter', function ($rows) {
+            expect($rows)->toHaveCount(4);
+
+            return true;
+        });
+
+    $inserted = Tmempsalpay::query()
+        ->whereDate('d_proc_gaji', '2025-03-24')
+        ->where('c_bank_gaji', 'BNI')
+        ->where('c_emp_payloc', 'KP2')
+        ->get();
+
+    expect($inserted)->toHaveCount(4);
+    expect($inserted->pluck('c_org_id')->unique()->all())->toEqual(['CO']);
+    expect($inserted->pluck('c_cost')->sort()->values()->all())
+        ->toEqual(['CC010', 'CC014', 'CC014', 'CC020']);
+});
+
+test('insert on date without any source is refused with clear message', function () {
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-01-01')
+        ->set('noBuktiGaji', '25/01/BG/00001')
+        ->set('bankKas', 'BNI')
+        ->set('lokasi', 'KP2')
+        ->call('showRekapCostCenter')
+        ->assertSet('dataSudahAda', false)
+        ->call('insert')
+        ->assertNotified();
+
+    expect(Tmempsalpay::query()
+        ->whereDate('d_proc_gaji', '2025-01-01')
+        ->count())->toBe(0);
 });

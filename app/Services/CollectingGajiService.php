@@ -5,8 +5,10 @@ namespace App\Services;
 use App\Repositories\ThempSalRefRepository;
 use App\Repositories\TmempSalPayRepository;
 use App\Repositories\TmownerRepository;
+use App\Repositories\TrorgRepository;
 use App\Repositories\VempSalPayEmpRepository;
 use App\Repositories\VempSalPayRepository;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 final class CollectingGajiService
@@ -23,6 +25,7 @@ final class CollectingGajiService
         private readonly VempSalPayEmpRepository $vempSalPayEmpRepo,
         private readonly ThempSalRefRepository $thempSalRefRepo,
         private readonly TmownerRepository $tmOwnerRepo,
+        private readonly TrorgRepository $trorgRepo,
     ) {}
 
     /**
@@ -35,14 +38,51 @@ final class CollectingGajiService
     public function getDropdownOptions(
         string $tanggalProsesGaji
     ): array {
+        $noBukti = $this->repo
+            ->findDistinctNoBukti($tanggalProsesGaji);
+
+        if (! empty($noBukti)) {
+            return [
+                'noBukti' => $noBukti,
+                'bankKas' => collect(
+                    $this->repo->findDistinctBankGaji(
+                        $tanggalProsesGaji
+                    )
+                )
+                    ->mapWithKeys(
+                        fn ($value) => [
+                            $value => self::BANK_LABELS[$value] ?? $value,
+                        ]
+                    )
+                    ->all(),
+
+                'lokasi' => collect(
+                    $this->repo->findDistinctLokasi(
+                        $tanggalProsesGaji
+                    )
+                )
+                    ->mapWithKeys(
+                        fn ($value) => [
+                            $value => $value,
+                        ]
+                    )
+                    ->all(),
+            ];
+        }
+
+        /*
+         * Fallback tingkat-3: tanggal tanpa VEMPSALPAY memakai
+         * VEMPSALPAYEMP. Pemicu cukup noBukti kosong — bila tanggal
+         * tak punya baris vempsalpay, ketiganya kosong bersama
+         * sehingga satu tanggal selalu satu sumber.
+         */
         return [
-            'noBukti' => $this->repo
+            'noBukti' => $this->vempSalPayEmpRepo
                 ->findDistinctNoBukti($tanggalProsesGaji),
 
             'bankKas' => collect(
-                $this->repo->findDistinctBankGaji(
-                    $tanggalProsesGaji
-                )
+                $this->vempSalPayEmpRepo
+                    ->findDistinctBankGaji($tanggalProsesGaji)
             )
                 ->mapWithKeys(
                     fn ($value) => [
@@ -52,9 +92,8 @@ final class CollectingGajiService
                 ->all(),
 
             'lokasi' => collect(
-                $this->repo->findDistinctLokasi(
-                    $tanggalProsesGaji
-                )
+                $this->vempSalPayEmpRepo
+                    ->findDistinctLokasi($tanggalProsesGaji)
             )
                 ->mapWithKeys(
                     fn ($value) => [
@@ -76,11 +115,21 @@ final class CollectingGajiService
             7
         );
 
-        return $this->repo->findByPeriode(
+        $result = $this->repo->findByPeriode(
             periode: $periode,
             bankKas: $bankKas,
             lokasi: $lokasi,
         );
+
+        if ($result->isEmpty()) {
+            return $this->vempSalPayEmpRepo->findDaftarBukti(
+                periode: $periode,
+                bankKas: $bankKas,
+                lokasi: $lokasi,
+            );
+        }
+
+        return $result;
     }
 
     /**
@@ -143,6 +192,19 @@ final class CollectingGajiService
             lokasiBayar: $lokasi,
         );
 
+        /*
+         * Fallback tingkat-3: bila TMEMPSALPAY maupun VEMPSALPAY
+         * kosong untuk filter ini, agregasi dari VEMPSALPAYEMP.
+         */
+        if ($rows->isEmpty()) {
+            $rows = $this->vempSalPayEmpRepo->findRekapFallback(
+                tanggalProsesGaji: $tanggalProsesGaji,
+                bankKas: $bankKas,
+                lokasi: $lokasi,
+                nomorBukti: $nomorBukti,
+            );
+        }
+
         return [
             'sudah_ada' => false,
             'rows' => $rows
@@ -181,7 +243,7 @@ final class CollectingGajiService
             );
         }
 
-        return $this->tmemSalPayRepo
+        $jumlahBaris = $this->tmemSalPayRepo
             ->insertFromVempSalPay(
                 periodeGaji: $tanggalProsesGaji,
                 nomorBuktiGaji: $nomorBukti,
@@ -189,6 +251,34 @@ final class CollectingGajiService
                 lokasiBayar: $lokasi,
                 iUser: $iUser,
             );
+
+        /*
+         * Fallback tingkat-3: bila VEMPSALPAY kosong untuk filter
+         * ini, sisipkan dari VEMPSALPAYEMP. Prioritas tetap
+         * vempsalpay dulu.
+         */
+        if ($jumlahBaris === 0) {
+            $jumlahBaris = $this->tmemSalPayRepo
+                ->insertFromVempSalPayEmp(
+                    periodeGaji: $tanggalProsesGaji,
+                    nomorBuktiGaji: $nomorBukti,
+                    bankGaji: $bankKas,
+                    lokasiBayar: $lokasi,
+                    iUser: $iUser,
+                );
+        }
+
+        /*
+         * Kedua sumber kosong: tolak dengan pesan jelas
+         * daripada notifikasi sukses palsu.
+         */
+        if ($jumlahBaris === 0) {
+            throw new \RuntimeException(
+                'Tidak ada baris sumber (VEMPSALPAY maupun VEMPSALPAYEMP) yang cocok dengan filter ini sehingga tidak ada yang di-insert.'
+            );
+        }
+
+        return $jumlahBaris;
     }
 
     /**
@@ -317,5 +407,141 @@ final class CollectingGajiService
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * @return array<string, string> c_org_echl => e_org_echl
+     */
+    public function getEselonNameMap(): array
+    {
+        return $this->trorgRepo->eselonNameMap();
+    }
+
+    public static function bankFullName(?string $bankKas): string
+    {
+        $bankNames = [
+            'BBD' => 'BANK MANDIRI',
+            'BNI' => 'BANK NEGARA INDONESIA',
+            'BRI' => 'BANK RAKYAT INDONESIA',
+        ];
+
+        return $bankNames[$bankKas ?? ''] ?? ($bankKas ?? '-');
+    }
+
+    public function namaBulanIndonesia(
+        string $tanggal
+    ): string {
+        $bulanIndonesia = [
+            1 => 'Januari',
+            2 => 'Februari',
+            3 => 'Maret',
+            4 => 'April',
+            5 => 'Mei',
+            6 => 'Juni',
+            7 => 'Juli',
+            8 => 'Agustus',
+            9 => 'September',
+            10 => 'Oktober',
+            11 => 'November',
+            12 => 'Desember',
+        ];
+
+        $carbon = Carbon::parse($tanggal);
+
+        return $bulanIndonesia[(int) $carbon->format('n')]
+            .' '
+            .$carbon->format('Y');
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function parseOrgEselon(?string $orgEselonInput): array
+    {
+        if (blank($orgEselonInput)) {
+            return [];
+        }
+
+        $values = preg_split(
+            '/[\s,;]+/',
+            trim((string) $orgEselonInput)
+        );
+
+        if ($values === false) {
+            return [];
+        }
+
+        return collect($values)
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @param  array<string, string>  $eselonNames
+     * @return array<int, array<string, mixed>>
+     */
+    public function buildRekapPdfRows(array $rekapCostCenter, array $eselonNames): array
+    {
+        $rows = [];
+        $no = 1;
+
+        foreach (
+            collect($rekapCostCenter)->groupBy('org_echl') as $echl => $items
+        ) {
+            $kode = $echl === '' || $echl === null ? '-' : (string) $echl;
+
+            $rows[] = [
+                'no' => $no++,
+                'kd_esl' => $kode,
+                'nama_eselon' => $eselonNames[$kode] ?? $kode,
+                'besar_gaji' => (float) $items->sum('besar_gaji'),
+                'potongan' => (float) $items->sum('pihak_lain'),
+                'jumlah_dibayar' => (float) $items->sum('yang_bersangkutan'),
+            ];
+        }
+
+        $rows = collect($rows)->sortBy('kd_esl')->values()->all();
+
+        foreach ($rows as $i => &$r) {
+            $r['no'] = $i + 1;
+        }
+
+        unset($r);
+
+        return $rows;
+    }
+
+    /**
+     * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @return array<int, array<string, mixed>>
+     */
+    public function buildRincianPdfRows(array $filter, array $rekapCostCenter): array
+    {
+        $rows = [];
+
+        foreach ($rekapCostCenter as $rekap) {
+            $detail = $this->getDetailKaryawan(
+                tanggalProsesGaji: (string) $filter['tanggalProsesGaji'],
+                orgCur: (string) $rekap['org_cur'],
+                bankKas: $filter['bankKas'],
+                lokasi: $filter['lokasi'],
+                nomorBukti: $filter['nomorBukti'],
+            );
+
+            $rows[] = [
+                'cost_center' => (string) $rekap['cost_center'],
+                'items' => $detail['rows'],
+                'sub_besar' => $detail['total_besar_gaji'],
+                'sub_pot' => $detail['total_pihak_lain'],
+                'sub_bayar' => $detail['total_yang_bersangkutan'],
+            ];
+        }
+
+        return $rows;
     }
 }

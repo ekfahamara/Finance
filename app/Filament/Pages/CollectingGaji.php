@@ -2,12 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Actions\CollectingGaji\GenerateCollectingGajiPdfAction;
 use App\Services\CollectingGajiService;
 use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
-use Illuminate\Support\Carbon;
 
 class CollectingGaji extends Page
 {
@@ -635,7 +635,7 @@ class CollectingGaji extends Page
         $this->originatorNama = $nama;
     }
 
-    public function konfirmasiCetak(): void
+    public function konfirmasiCetak()
     {
         if (
             blank($this->otorisatorNIK)
@@ -652,26 +652,40 @@ class CollectingGaji extends Page
 
         $this->dispatch('close-modal', id: 'print-transaksi-gaji');
 
-        Notification::make()
-            ->success()
-            ->title('Pilihan cetak dikonfirmasi.')
-            ->body(
-                'Otorisator: '
-                .$this->otorisatorNIK
-                .' - '
-                .$this->otorisatorNama
-                .' | Originator: '
-                .$this->originatorNIK
-                .' - '
-                .$this->originatorNama
-                .' | Jenis: '
-                .(
-                    $this->jenisPrint === 'rekap'
-                        ? 'Rekapitulasi'
-                        : 'Rincian per NIK'
-                )
-            )
-            ->send();
+        /*
+         * Guard: wajib Show dulu supaya file tidak kosong.
+         */
+        if (! $this->dataLoaded || empty($this->rekapCostCenter)) {
+            Notification::make()
+                ->warning()
+                ->title('Tampilkan rekap terlebih dahulu (klik Show).')
+                ->send();
+
+            return;
+        }
+
+        $out = app(GenerateCollectingGajiPdfAction::class)->handle(
+            [
+                'tanggalProsesGaji' => (string) $this->tanggalProsesGaji,
+                'bankKas' => $this->bankKas,
+                'lokasi' => $this->lokasi,
+                'nomorBukti' => $this->noBuktiGaji,
+            ],
+            $this->rekapCostCenter,
+            $this->jenisPrint,
+            $this->otorisatorNIK,
+            $this->otorisatorNama,
+            $this->originatorNIK,
+            $this->originatorNama,
+            $this->daftarOtorisator,
+            auth()->user()->name ?? 'System',
+        );
+
+        return response()->streamDownload(
+            fn () => print ($out['pdf']),
+            $out['filename'],
+            ['Content-Type' => 'application/pdf']
+        );
     }
 
     /*
@@ -828,25 +842,7 @@ class CollectingGaji extends Page
      */
     private function parseOrgEselon(): array
     {
-        if (blank($this->orgEselonInput)) {
-            return [];
-        }
-
-        $values = preg_split(
-            '/[\s,;]+/',
-            trim((string) $this->orgEselonInput)
-        );
-
-        if ($values === false) {
-            return [];
-        }
-
-        return collect($values)
-            ->map(fn ($value) => trim((string) $value))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        return $this->getService()->parseOrgEselon($this->orgEselonInput);
     }
 
     /*
@@ -889,6 +885,16 @@ class CollectingGaji extends Page
             Notification::make()
                 ->danger()
                 ->title($e->getMessage())
+                ->send();
+
+            return;
+        }
+
+        if ($jumlahBaris === 0) {
+            Notification::make()
+                ->warning()
+                ->title('Tidak ada baris TMEMPSALPAY yang cocok dengan filter.')
+                ->body('Pastikan Tanggal, No. Bukti, Bank/Kas, dan Lokasi sesuai data periode ini.')
                 ->send();
 
             return;
@@ -966,25 +972,6 @@ class CollectingGaji extends Page
     public function namaBulanIndonesia(
         string $tanggal
     ): string {
-        $bulanIndonesia = [
-            1 => 'Januari',
-            2 => 'Februari',
-            3 => 'Maret',
-            4 => 'April',
-            5 => 'Mei',
-            6 => 'Juni',
-            7 => 'Juli',
-            8 => 'Agustus',
-            9 => 'September',
-            10 => 'Oktober',
-            11 => 'November',
-            12 => 'Desember',
-        ];
-
-        $carbon = Carbon::parse($tanggal);
-
-        return $bulanIndonesia[(int) $carbon->format('n')]
-            .' '
-            .$carbon->format('Y');
+        return $this->getService()->namaBulanIndonesia($tanggal);
     }
 }

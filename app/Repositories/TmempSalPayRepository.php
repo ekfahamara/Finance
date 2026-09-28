@@ -176,7 +176,8 @@ class TmempSalPayRepository
             ->groupBy(
                 'a.c_org_cur',
                 'b.n_org',
-                'a.c_emp_payloc'
+                'a.c_emp_payloc',
+                'a.c_cost'
             )
             ->orderByRaw('1, 2, 4')
             ->get();
@@ -212,14 +213,13 @@ class TmempSalPayRepository
             ->exists();
     }
 
-    public function insertFromVempSalPay(
-        string $periodeGaji,
-        string $nomorBuktiGaji,
-        string $bankGaji,
-        string $lokasiBayar,
-        string $iUser,
-    ): int {
-        $sql = <<<'SQL'
+    private function buildInsertSql(string $source): string
+    {
+        if (! in_array($source, ['vempsalpay', 'vempsalpayemp'], true)) {
+            throw new \InvalidArgumentException('Invalid source table.');
+        }
+
+        return <<<"SQL"
             INSERT INTO tmempsalpay (
                 d_proc_gaji,
                 c_bank_gaji,
@@ -263,7 +263,7 @@ class TmempSalPayRepository
                 '-',
                 '-',
                 '-'
-            FROM vempsalpay
+            FROM {$source}
             WHERE d_proc_gaji = ?
               AND i_jour LIKE ?
               AND c_bank_gaji LIKE ?
@@ -276,8 +276,40 @@ class TmempSalPayRepository
                 c_cost,
                 i_jour
             SQL;
+    }
 
-        return DB::affectingStatement($sql, [
+    public function insertFromVempSalPay(
+        string $periodeGaji,
+        string $nomorBuktiGaji,
+        string $bankGaji,
+        string $lokasiBayar,
+        string $iUser,
+    ): int {
+        return DB::affectingStatement($this->buildInsertSql('vempsalpay'), [
+            $iUser,
+            $periodeGaji,
+            $nomorBuktiGaji,
+            $bankGaji,
+            $lokasiBayar,
+        ]);
+    }
+
+    /**
+     * INSERT fallback tingkat-3 dari VEMPSALPAYEMP.
+     *
+     * Dipakai ketika filter tidak mempunyai baris VEMPSALPAY.
+     * c_cost disalin apa adanya dari sumber (aturan seragam
+     * per sumber, disepakati setelah verifikasi data:
+     * tiap kombinasi org-bank tepat satu cost).
+     */
+    public function insertFromVempSalPayEmp(
+        string $periodeGaji,
+        string $nomorBuktiGaji,
+        string $bankGaji,
+        string $lokasiBayar,
+        string $iUser,
+    ): int {
+        return DB::affectingStatement($this->buildInsertSql('vempsalpayemp'), [
             $iUser,
             $periodeGaji,
             $nomorBuktiGaji,
@@ -296,7 +328,7 @@ class TmempSalPayRepository
             'DELETE FROM tmempsalpay
              WHERE d_proc_gaji = ?
                AND i_inv_gaji LIKE ?
-               AND c_org_id = ?
+               AND (c_org_id = ? OR c_org_id IS NULL)
                AND c_bank_gaji LIKE ?
                AND c_emp_payloc LIKE ?',
             [
