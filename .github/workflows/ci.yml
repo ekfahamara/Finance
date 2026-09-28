@@ -16,6 +16,15 @@ jobs:
         with:
           php-version: "8.4"
           tools: composer:v2
+        - name: Prepare Laravel
+  run: |
+    cp .env.example .env || true
+    mkdir -p storage/framework/cache
+    mkdir -p storage/framework/sessions
+    mkdir -p storage/framework/views
+    mkdir -p bootstrap/cache
+
+- name: Install Dependencies
       - run: composer install --no-progress --prefer-dist --no-interaction
       - run: vendor/bin/pint --test
 
