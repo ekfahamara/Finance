@@ -8,6 +8,12 @@ use Illuminate\Support\Facades\DB;
 
 class TmempSalPayRepository
 {
+    private const ORG_ID_DEFAULT = 'CO';
+
+    private const CURRENCY_DEFAULT = 'IDR';
+
+    private const STATUS_DEFAULT = '-';
+
     /**
      * Mengambil daftar bukti gaji dari TMEMPSALPAY (fallback jika VEMPSALPAYLIST kosong).
      */
@@ -113,15 +119,37 @@ class TmempSalPayRepository
             ]);
     }
 
+    /**
+     * Rekap Cost Center dari TMEMPSALPAY (FD tabel Rekap Cost Center).
+     *
+     * FD (tabel polos tanpa prefix DBFISP0.):
+     * SELECT SUBSTR(a.c_org_cur, 1, 2) AS c_org_echl,
+     *        a.c_org_cur AS Kode_unit_organisasi, b.n_org AS Nama_unit_organisasi,
+     *        a.c_emp_payloc,
+     *        SUM(a.v_emp_tunjgaji) AS Besar_Gaji, SUM(a.v_emp_potgaji) AS Pihak_Lain,
+     *        SUM(a.v_emp_tunjgaji) - SUM(a.v_emp_potgaji) AS Yang_Bersangkutan
+     * FROM tmempsalpay a, trorg b
+     * WHERE a.d_proc_gaji = :tanggal_proses AND a.c_bank_gaji LIKE :bank
+     *   AND a.c_emp_payloc LIKE :lokasi
+     *   AND SUBSTR(a.c_org_cur, 1, 2) IN (:daftar_eselon)
+     *   AND a.i_inv_gaji LIKE :nomor_bukti AND a.c_org_cur = b.c_org_cur
+     * GROUP BY a.c_org_cur, b.n_org, a.c_emp_payloc
+     * ORDER BY 1, 2, 4
+     *
+     * Kolom cost_center/org_cur adalah alias bantu untuk Blade (tidak ada di FD).
+     *
+     * @param  array<int, string>|null  $daftarEselon
+     */
     public function findRekapCostCenter(
         string $tanggalProsesGaji,
         ?string $bankKas = null,
         ?string $lokasi = null,
         ?string $nomorBukti = null,
+        ?array $daftarEselon = null,
     ): Collection {
         return Tmempsalpay::query()
             ->from('tmempsalpay as a')
-            ->leftJoin(
+            ->join(
                 'trorg as b',
                 'a.c_org_cur',
                 '=',
@@ -173,21 +201,31 @@ class TmempSalPayRepository
                 'like',
                 filled($nomorBukti) ? $nomorBukti : '%'
             )
+            ->when(
+                ! empty($daftarEselon),
+                fn ($query) => $query->whereIn(
+                    DB::raw('SUBSTR(a.c_org_cur, 1, 2)'),
+                    $daftarEselon
+                )
+            )
             ->groupBy(
                 'a.c_org_cur',
                 'b.n_org',
-                'a.c_emp_payloc',
-                'a.c_cost'
+                'a.c_emp_payloc'
             )
             ->orderByRaw('1, 2, 4')
             ->get();
     }
 
+    /**
+     * @param  array<int, string>|null  $daftarEselon
+     */
     public function existsForFilter(
         string $tanggalProsesGaji,
         ?string $bankKas = null,
         ?string $lokasi = null,
         ?string $nomorBukti = null,
+        ?array $daftarEselon = null,
     ): bool {
         return Tmempsalpay::query()
             ->from('tmempsalpay as a')
@@ -210,14 +248,28 @@ class TmempSalPayRepository
                 'like',
                 filled($nomorBukti) ? $nomorBukti : '%'
             )
+            ->when(
+                ! empty($daftarEselon),
+                fn ($query) => $query->whereIn(
+                    DB::raw('SUBSTR(a.c_org_cur, 1, 2)'),
+                    $daftarEselon
+                )
+            )
             ->exists();
     }
 
-    private function buildInsertSql(string $source): string
+    /**
+     * INSERT TMEMPSALPAY dari VEMPSALPAY (FD: isi TMEMPSALPAY dari VEMPSALPAY).
+     *
+     * Tabel sumber polos tanpa prefix DBFISP0.. Agregasi mengikuti
+     * granularitas FD (d_proc_gaji, c_bank_gaji, c_emp_payloc, c_org_cur,
+     * c_cost, i_jour -> i_inv_gaji) dengan SUM(tunj)/SUM(pot)/selisihnya.
+     */
+    private function buildInsertSql(): string
     {
-        if (! in_array($source, ['vempsalpay', 'vempsalpayemp'], true)) {
-            throw new \InvalidArgumentException('Invalid source table.');
-        }
+        $orgId = self::ORG_ID_DEFAULT;
+        $currency = self::CURRENCY_DEFAULT;
+        $status = self::STATUS_DEFAULT;
 
         return <<<"SQL"
             INSERT INTO tmempsalpay (
@@ -249,21 +301,21 @@ class TmempSalPayRepository
                 c_org_cur,
                 c_cost,
                 i_jour,
-                'IDR',
+                '{$currency}',
                 SUM(v_emp_tunjgaji),
                 SUM(v_emp_potgaji),
                 SUM(v_emp_tunjgaji) - SUM(v_emp_potgaji),
-                'CO',
-                '-',
-                '-',
-                '-',
+                '{$orgId}',
+                '{$status}',
+                '{$status}',
+                '{$status}',
                 NULL,
                 ?,
                 CURRENT_TIMESTAMP,
-                '-',
-                '-',
-                '-'
-            FROM {$source}
+                '{$status}',
+                '{$status}',
+                '{$status}'
+            FROM vempsalpay
             WHERE d_proc_gaji = ?
               AND i_jour LIKE ?
               AND c_bank_gaji LIKE ?
@@ -285,7 +337,7 @@ class TmempSalPayRepository
         string $lokasiBayar,
         string $iUser,
     ): int {
-        return DB::affectingStatement($this->buildInsertSql('vempsalpay'), [
+        return DB::affectingStatement($this->buildInsertSql(), [
             $iUser,
             $periodeGaji,
             $nomorBuktiGaji,
@@ -295,29 +347,9 @@ class TmempSalPayRepository
     }
 
     /**
-     * INSERT fallback tingkat-3 dari VEMPSALPAYEMP.
-     *
-     * Dipakai ketika filter tidak mempunyai baris VEMPSALPAY.
-     * c_cost disalin apa adanya dari sumber (aturan seragam
-     * per sumber, disepakati setelah verifikasi data:
-     * tiap kombinasi org-bank tepat satu cost).
+     * DELETE sesuai spec FD (strict: c_org_id = :organisasi_pemroses,
+     * tanpa toleransi NULL).
      */
-    public function insertFromVempSalPayEmp(
-        string $periodeGaji,
-        string $nomorBuktiGaji,
-        string $bankGaji,
-        string $lokasiBayar,
-        string $iUser,
-    ): int {
-        return DB::affectingStatement($this->buildInsertSql('vempsalpayemp'), [
-            $iUser,
-            $periodeGaji,
-            $nomorBuktiGaji,
-            $bankGaji,
-            $lokasiBayar,
-        ]);
-    }
-
     public function deleteByFilter(
         string $periodeGaji,
         string $nomorBuktiGaji,
@@ -328,13 +360,13 @@ class TmempSalPayRepository
             'DELETE FROM tmempsalpay
              WHERE d_proc_gaji = ?
                AND i_inv_gaji LIKE ?
-               AND (c_org_id = ? OR c_org_id IS NULL)
+               AND c_org_id = ?
                AND c_bank_gaji LIKE ?
                AND c_emp_payloc LIKE ?',
             [
                 $periodeGaji,
                 $nomorBuktiGaji,
-                'CO',
+                self::ORG_ID_DEFAULT,
                 $bankGaji,
                 $lokasiBayar,
             ]

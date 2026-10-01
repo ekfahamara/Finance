@@ -29,7 +29,7 @@
 >
     <div class="mb-4 flex items-start gap-2 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
         <x-filament::icon icon="heroicon-o-information-circle" class="mt-0.5 h-4 w-4 shrink-0" />
-        <span>Pilih baris yang akan diproses.</span>
+        <span>Pilih baris yang akan diproses. Tiga filter utama ikut terisi otomatis.</span>
     </div>
 
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">

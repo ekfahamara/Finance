@@ -21,6 +21,18 @@ class CollectingGaji extends Page
 
     protected string $view = 'filament.pages.collecting-gaji';
 
+    private const FALLBACK_USER = 'SYSTEM';
+
+    private const MODAL_RINCIAN = 'daftar-gaji-karyawan';
+
+    private const MODAL_PRINT = 'print-transaksi-gaji';
+
+    private const MODAL_NON_CORPORATE = 'gaji-non-corporate';
+
+    private const MODAL_DAFTAR_BUKTI = 'daftar-bukti-gaji';
+
+    private const EVENT_FORM_RESET = 'form-direset';
+
     private ?CollectingGajiService $service = null;
 
     /*
@@ -113,7 +125,7 @@ class CollectingGaji extends Page
 
     /*
     |--------------------------------------------------------------------------
-    | Daftar Bukti Gaji
+    | Daftar Bukti Gaji (modal pemilih ...)
     |--------------------------------------------------------------------------
     */
 
@@ -138,7 +150,7 @@ class CollectingGaji extends Page
     public array $rekapCostCenter = [];
 
     /**
-     * Menandakan apakah SHOW sudah dijalankan.
+     * Menandakan rekap sudah ter-load otomatis (filter tanggal terisi).
      */
     public bool $dataLoaded = false;
 
@@ -198,13 +210,40 @@ class CollectingGaji extends Page
 
     /*
     |--------------------------------------------------------------------------
-    | No. Bukti Gaji
+    | Reactive Filters
+    |--------------------------------------------------------------------------
+    |
+    | Seluruh filter (tanggal, no. bukti, bank/kas, lokasi) bersifat live.
+    | Setiap perubahan menjalankan ulang query rekap secara otomatis
+    | tanpa tombol Show / modal / tombol Pilih.
+    |
+    */
+
+    private bool $suspendAutoRefresh = false;
+
+    /*
+     * Public agar bertahan antar-request Livewire (private tidak
+     * ikut snapshot sehingga revert tanggal invalid selalu null).
+     */
+    public ?string $tanggalValidTerakhir = null;
+
+    /*
+    |--------------------------------------------------------------------------
+    | No. Bukti Gaji (searchable, realtime)
     |--------------------------------------------------------------------------
     */
 
     public function updatedNoBuktiGaji(): void
     {
-        if ($this->noBuktiGaji === null || $this->noBuktiGaji === '') {
+        if ($this->suspendAutoRefresh) {
+            return;
+        }
+
+        $raw = $this->noBuktiGaji ?? '';
+
+        if ($raw === '') {
+            $this->refreshRekap();
+
             return;
         }
 
@@ -220,7 +259,7 @@ class CollectingGaji extends Page
         $clean = preg_replace(
             '/[^0-9A-Za-z\/]/',
             '',
-            $this->noBuktiGaji
+            $raw
         );
 
         $clean = strtoupper((string) $clean);
@@ -231,9 +270,32 @@ class CollectingGaji extends Page
          */
         $clean = substr($clean, 0, 14);
 
-        if ($clean !== $this->noBuktiGaji) {
+        if ($clean !== $raw) {
             $this->noBuktiGaji = $clean;
         }
+
+        // Refresh eksplisit di sini (tidak mengandalkan hook susulan
+        // dari setter di atas) agar ketikan yang tersanitasi langsung
+        // memuat ulang rekap.
+        $this->refreshRekap();
+    }
+
+    public function updatedBankKas(): void
+    {
+        if ($this->suspendAutoRefresh) {
+            return;
+        }
+
+        $this->refreshRekap();
+    }
+
+    public function updatedLokasi(): void
+    {
+        if ($this->suspendAutoRefresh) {
+            return;
+        }
+
+        $this->refreshRekap();
     }
 
     /*
@@ -245,142 +307,127 @@ class CollectingGaji extends Page
     public function updatedTanggalProsesGaji(): void
     {
         /*
-         * Reset seluruh state yang bergantung pada tanggal.
+         * Validasi ketikan manual: hanya YYYY-MM-DD kalender valid
+         * yang diteruskan. Nilai invalid dikembalikan ke tanggal
+         * valid terakhir tanpa menjalankan query.
          */
-        $this->noBuktiGaji = null;
-        $this->bankKas = null;
-        $this->lokasi = null;
-        $this->rekapCostCenter = [];
-        $this->dataLoaded = false;
-        $this->dataSudahAda = false;
+        if (
+            filled($this->tanggalProsesGaji)
+            && ! self::isTanggalValid((string) $this->tanggalProsesGaji)
+        ) {
+            Notification::make()
+                ->warning()
+                ->title('Format Tanggal Proses Gaji tidak valid. Gunakan YYYY-MM-DD.')
+                ->send();
 
-        /*
-         * Reset state internal organisasi.
-         */
-        $this->orgEselonInput = null;
-        $this->orgCurTujuan = null;
+            $this->suspendAutoRefresh = true;
 
-        /*
-         * Reset detail Ri.
-         */
-        $this->costCenterAktif = null;
-        $this->namaDivisiAktif = null;
-        $this->karyawanRincian = [];
-        $this->totalBesarGaji = 0;
-        $this->totalPihakLain = 0;
-        $this->totalYangBersangkutan = 0;
+            try {
+                $this->tanggalProsesGaji = $this->tanggalValidTerakhir;
+            } finally {
+                $this->suspendAutoRefresh = false;
+            }
 
-        /*
-         * Kalau tanggal dikosongkan,
-         * semua dropdown dan daftar bukti dikosongkan.
-         */
-        if (blank($this->tanggalProsesGaji)) {
-            $this->noBuktiOptions = [];
-            $this->bankKasOptions = [];
-            $this->lokasiOptions = [];
-            $this->daftarBuktiGaji = [];
+            $this->dispatch('tanggal-ditolak');
 
             return;
         }
 
-        /*
-         * Dropdown:
-         * No Bukti
-         * Bank/Kas
-         * Lokasi
-         *
-         * semuanya diambil melalui service.
-         */
-        $options = $this->getService()->getDropdownOptions(
-            (string) $this->tanggalProsesGaji
-        );
+        $this->suspendAutoRefresh = true;
 
-        $this->noBuktiOptions = $options['noBukti'];
-        $this->bankKasOptions = $options['bankKas'];
-        $this->lokasiOptions = $options['lokasi'];
+        try {
+            /*
+             * Reset seluruh state yang bergantung pada tanggal.
+             */
+            $this->noBuktiGaji = null;
+            $this->bankKas = null;
+            $this->lokasi = null;
+            $this->rekapCostCenter = [];
+            $this->dataLoaded = false;
+            $this->dataSudahAda = false;
 
-        /*
-         * Daftar Bukti Gaji untuk modal.
-         *
-         * Saat tanggal dipilih, kita ambil seluruh daftar
-         * untuk tanggal tersebut terlebih dahulu.
-         *
-         * Filter Bank/Kas dan Lokasi boleh null.
-         */
-        $this->daftarBuktiGaji = $this->getService()
-            ->getDaftarBukti(
-                tanggalProsesGaji: (string) $this->tanggalProsesGaji,
-                bankKas: null,
-                lokasi: null,
-            )
-            ->map(
-                fn ($row) => [
-                    'nomor_bukti' => trim(
-                        (string) ($row->nomor_bukti_gaji ?? $row->NOMOR_BUKTI_GAJI ?? $row->nomor_bukti ?? $row->i_jour ?? '')
-                    ),
+            /*
+             * Reset state internal organisasi.
+             */
+            $this->orgEselonInput = null;
+            $this->orgCurTujuan = null;
 
-                    'dibayar_via' => trim(
-                        (string) ($row->dibayar_via ?? $row->DIBAYAR_VIA ?? $row->c_bank_gaji ?? '')
-                    ),
+            /*
+             * Reset detail Ri.
+             */
+            $this->costCenterAktif = null;
+            $this->namaDivisiAktif = null;
+            $this->karyawanRincian = [];
+            $this->totalBesarGaji = 0;
+            $this->totalPihakLain = 0;
+            $this->totalYangBersangkutan = 0;
 
-                    'lokasi' => trim(
-                        (string) ($row->lokasi ?? $row->LOKASI ?? $row->c_emp_payloc ?? '')
-                    ),
-                ]
-            )
-            ->values()
-            ->all();
+            /*
+             * Kalau tanggal dikosongkan,
+             * semua dropdown dikosongkan.
+             */
+            if (blank($this->tanggalProsesGaji)) {
+                $this->noBuktiOptions = [];
+                $this->bankKasOptions = [];
+                $this->lokasiOptions = [];
+                $this->daftarBuktiGaji = [];
+
+                return;
+            }
+
+            /*
+             * Dropdown:
+             * No Bukti (sumber autocomplete)
+             * Bank/Kas
+             * Lokasi
+             *
+             * semuanya diambil melalui service.
+             */
+            $options = $this->getService()->getDropdownOptions(
+                (string) $this->tanggalProsesGaji
+            );
+
+            $this->noBuktiOptions = $options['noBukti'];
+            $this->bankKasOptions = $options['bankKas'];
+            $this->lokasiOptions = $options['lokasi'];
+
+            $this->tanggalValidTerakhir = (string) $this->tanggalProsesGaji;
+        } finally {
+            $this->suspendAutoRefresh = false;
+        }
+
+        // Auto load: tanggal saja menampilkan seluruh rekap.
+        $this->refreshRekap();
+    }
+
+    private static function isTanggalValid(string $value): bool
+    {
+        if (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m)) {
+            return false;
+        }
+
+        return checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
     }
 
     /*
     |--------------------------------------------------------------------------
-    | SHOW
+    | Rekap (auto load + tombol Show manual)
     |--------------------------------------------------------------------------
     */
 
-    public function showRekapCostCenter(): void
+    protected function refreshRekap(): void
     {
-        /*
-         * Validasi tanggal.
-         */
         if (blank($this->tanggalProsesGaji)) {
-            Notification::make()
-                ->warning()
-                ->title('Tanggal Proses Gaji harus dipilih terlebih dahulu.')
-                ->send();
+            $this->rekapCostCenter = [];
+            $this->dataLoaded = false;
+            $this->dataSudahAda = false;
 
             return;
         }
 
         /*
-         * Validasi No. Bukti Gaji.
-         */
-        if (blank($this->noBuktiGaji)) {
-            Notification::make()
-                ->warning()
-                ->title('Pilih No. Bukti Gaji terlebih dahulu.')
-                ->send();
-
-            return;
-        }
-
-        /*
-         * Validasi Bank/Kas dan Lokasi.
-         */
-        if (
-            blank($this->bankKas)
-            || blank($this->lokasi)
-        ) {
-            Notification::make()
-                ->warning()
-                ->title('Bank/Kas dan Lokasi harus dipilih terlebih dahulu.')
-                ->send();
-
-            return;
-        }
-
-        /*
-         * Ambil rekap.
+         * Query kombinasi filter yang aktif via service.
+         * Filter kosong = seluruh data sesuai tanggal.
          *
          * Service yang menentukan:
          *
@@ -390,11 +437,12 @@ class CollectingGaji extends Page
          * 2. Jika belum ada
          *    -> fallback ke VEMPSALPAY.
          */
-        $result = $this->getService()->getRekapCostCenter(
+        $result = $this->getService()->getRekapReactive(
             tanggalProsesGaji: (string) $this->tanggalProsesGaji,
+            noBukti: blank($this->noBuktiGaji) ? null : (string) $this->noBuktiGaji,
             bankKas: $this->bankKas,
             lokasi: $this->lokasi,
-            nomorBukti: $this->noBuktiGaji,
+            daftarEselon: $this->parseOrgEselon(),
         );
 
         $this->dataSudahAda = $result['sudah_ada'];
@@ -402,10 +450,28 @@ class CollectingGaji extends Page
         $this->dataLoaded = true;
     }
 
+    public function showRekapCostCenter(): void
+    {
+        if (blank($this->tanggalProsesGaji)) {
+            Notification::make()
+                ->warning()
+                ->title('Tanggal Proses Gaji harus dipilih terlebih dahulu.')
+                ->send();
+
+            return;
+        }
+
+        $this->refreshRekap();
+    }
+
     /*
     |--------------------------------------------------------------------------
-    | Pilih No. Bukti Gaji
+    | Pilih No. Bukti Gaji (tombol ... + modal)
     |--------------------------------------------------------------------------
+    |
+    | Jalan pintas mengisi 3 filter sekaligus. Rekap ikut ter-refresh
+    | otomatis lewat pola LIKE yang sama dengan filter reactive.
+    |
     */
 
     public function pilihNoBukti(): void
@@ -419,82 +485,50 @@ class CollectingGaji extends Page
             return;
         }
 
-        /*
-         * Ambil daftar bukti berdasarkan:
-         *
-         * tanggal
-         * bank/kas
-         * lokasi
-         *
-         * Kalau Bank/Kas atau Lokasi belum dipilih,
-         * service dapat menerima null.
-         */
         $this->daftarBuktiGaji = $this->getService()
             ->getDaftarBukti(
                 tanggalProsesGaji: (string) $this->tanggalProsesGaji,
                 bankKas: $this->bankKas,
                 lokasi: $this->lokasi,
+                orgEselon: $this->parseOrgEselon(),
             )
             ->map(
                 fn ($row) => [
-                    'nomor_bukti' => trim(
-                        (string) ($row->nomor_bukti_gaji ?? $row->NOMOR_BUKTI_GAJI ?? $row->nomor_bukti ?? $row->i_jour ?? '')
-                    ),
-
-                    'dibayar_via' => trim(
-                        (string) ($row->dibayar_via ?? $row->DIBAYAR_VIA ?? $row->c_bank_gaji ?? '')
-                    ),
-
-                    'lokasi' => trim(
-                        (string) ($row->lokasi ?? $row->LOKASI ?? $row->c_emp_payloc ?? '')
-                    ),
+                    'nomor_bukti' => trim((string) ($row->nomor_bukti_gaji ?? '')),
+                    'dibayar_via' => trim((string) ($row->dibayar_via ?? '')),
+                    'lokasi' => trim((string) ($row->lokasi ?? '')),
                 ]
             )
             ->values()
             ->all();
 
-        $this->dispatch('open-modal', id: 'daftar-bukti-gaji');
+        $this->dispatch('open-modal', id: self::MODAL_DAFTAR_BUKTI);
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Memilih Baris dari Modal Daftar Bukti Gaji
-    |--------------------------------------------------------------------------
-    */
 
     public function pilihBaris(
         string $nomorBukti,
         string $bankKas,
         string $lokasi
     ): void {
-        /*
-         * Bersihkan whitespace.
-         */
-        $nomorBukti = trim($nomorBukti);
-
-        /*
-         * Bersihkan tanda kutip pembungkus.
-         */
         $nomorBukti = (string) preg_replace(
             '/^[\'"]+|[\'"]+$/',
             '',
-            $nomorBukti
+            trim($nomorBukti)
         );
 
-        $bankKas = trim($bankKas);
-        $lokasi = trim($lokasi);
+        $this->suspendAutoRefresh = true;
 
-        /*
-         * Isi filter utama.
-         */
-        $this->noBuktiGaji = $nomorBukti;
-        $this->bankKas = $bankKas;
-        $this->lokasi = $lokasi;
+        try {
+            $this->noBuktiGaji = $nomorBukti !== '' ? $nomorBukti : null;
+            $this->bankKas = trim($bankKas) !== '' ? trim($bankKas) : null;
+            $this->lokasi = trim($lokasi) !== '' ? trim($lokasi) : null;
+        } finally {
+            $this->suspendAutoRefresh = false;
+        }
 
-        /*
-         * Tutup modal.
-         */
-        $this->dispatch('close-modal', id: 'daftar-bukti-gaji');
+        $this->refreshRekap();
+
+        $this->dispatch('close-modal', id: self::MODAL_DAFTAR_BUKTI);
     }
 
     /*
@@ -555,7 +589,7 @@ class CollectingGaji extends Page
         /*
          * Buka modal Ri.
          */
-        $this->dispatch('open-modal', id: 'daftar-gaji-karyawan');
+        $this->dispatch('open-modal', id: self::MODAL_RINCIAN);
     }
 
     /*
@@ -566,7 +600,7 @@ class CollectingGaji extends Page
 
     public function kembaliKeRekapGaji(): void
     {
-        $this->dispatch('close-modal', id: 'daftar-gaji-karyawan');
+        $this->dispatch('close-modal', id: self::MODAL_RINCIAN);
     }
 
     /*
@@ -577,12 +611,7 @@ class CollectingGaji extends Page
 
     public function jumlahGajiNonCorporate(): void
     {
-        $this->dispatch('open-modal', id: 'gaji-non-corporate');
-    }
-
-    public function entryRekapGajiManual(): void
-    {
-        //
+        $this->dispatch('open-modal', id: self::MODAL_NON_CORPORATE);
     }
 
     /*
@@ -616,7 +645,7 @@ class CollectingGaji extends Page
         $this->originatorNIK = null;
         $this->originatorNama = null;
 
-        $this->dispatch('open-modal', id: 'print-transaksi-gaji');
+        $this->dispatch('open-modal', id: self::MODAL_PRINT);
     }
 
     public function pilihOtorisator(
@@ -650,15 +679,16 @@ class CollectingGaji extends Page
             return;
         }
 
-        $this->dispatch('close-modal', id: 'print-transaksi-gaji');
+        $this->dispatch('close-modal', id: self::MODAL_PRINT);
 
         /*
-         * Guard: wajib Show dulu supaya file tidak kosong.
+         * Guard: rekap wajib sudah ter-load (otomatis saat filter dipilih)
+         * supaya file tidak kosong.
          */
         if (! $this->dataLoaded || empty($this->rekapCostCenter)) {
             Notification::make()
                 ->warning()
-                ->title('Tampilkan rekap terlebih dahulu (klik Show).')
+                ->title('Pilih Tanggal Proses Gaji terlebih dahulu untuk memuat rekap.')
                 ->send();
 
             return;
@@ -678,7 +708,7 @@ class CollectingGaji extends Page
             $this->originatorNIK,
             $this->originatorNama,
             $this->daftarOtorisator,
-            auth()->user()->name ?? 'System',
+            auth()->user()->name ?? self::FALLBACK_USER,
         );
 
         return response()->streamDownload(
@@ -701,12 +731,21 @@ class CollectingGaji extends Page
     public function insert(): void
     {
         /*
-         * SHOW wajib dilakukan terlebih dahulu.
+         * Rekap wajib sudah ter-load otomatis (filter tanggal terisi).
          */
         if (! $this->dataLoaded) {
             Notification::make()
                 ->warning()
-                ->title('Klik Show terlebih dahulu sebelum Insert.')
+                ->title('Pilih Tanggal Proses Gaji terlebih dahulu sebelum Insert.')
+                ->send();
+
+            return;
+        }
+
+        if (empty($this->rekapCostCenter)) {
+            Notification::make()
+                ->warning()
+                ->title('Tidak ada data rekap untuk filter saat ini sehingga tidak ada yang di-insert.')
                 ->send();
 
             return;
@@ -734,8 +773,9 @@ class CollectingGaji extends Page
                 lokasi: $this->lokasi ?? '%',
                 iUser: (string) (
                     auth()->user()?->getAuthIdentifier()
-                    ?? 'SYSTEM'
+                    ?? self::FALLBACK_USER
                 ),
+                daftarEselon: $this->parseOrgEselon(),
             );
         } catch (\RuntimeException $e) {
             Notification::make()
@@ -774,7 +814,7 @@ class CollectingGaji extends Page
     public function update(): void
     {
         /*
-         * Update hanya boleh dilakukan setelah SHOW
+         * Update hanya boleh dilakukan setelah rekap ter-load otomatis
          * dan data memang sudah ada di TMEMPSALPAY.
          */
         if (
@@ -784,7 +824,7 @@ class CollectingGaji extends Page
             Notification::make()
                 ->warning()
                 ->title('Update hanya untuk data yang sudah ada di TMEMPSALPAY.')
-                ->body('Klik Show dahulu.')
+                ->body('Pilih Tanggal Proses Gaji dahulu.')
                 ->send();
 
             return;
@@ -868,7 +908,7 @@ class CollectingGaji extends Page
             Notification::make()
                 ->warning()
                 ->title('Delete hanya untuk data yang sudah ada di TMEMPSALPAY.')
-                ->body('Klik Show dahulu.')
+                ->body('Pilih Tanggal Proses Gaji dahulu.')
                 ->send();
 
             return;
@@ -878,8 +918,9 @@ class CollectingGaji extends Page
             $jumlahBaris = $this->getService()->deleteCollectingGaji(
                 tanggalProsesGaji: (string) $this->tanggalProsesGaji,
                 nomorBukti: $this->noBuktiGaji ?? '%',
-                bankKas: (string) $this->bankKas,
-                lokasi: (string) $this->lokasi,
+                bankKas: $this->bankKas ?? '%',
+                lokasi: $this->lokasi ?? '%',
+                daftarEselon: $this->parseOrgEselon(),
             );
         } catch (\RuntimeException $e) {
             Notification::make()
@@ -924,30 +965,37 @@ class CollectingGaji extends Page
 
     public function cancel(): void
     {
-        $this->tanggalProsesGaji = null;
-        $this->noBuktiGaji = null;
-        $this->bankKas = null;
-        $this->lokasi = null;
-        $this->noBuktiOptions = [];
-        $this->bankKasOptions = [];
-        $this->lokasiOptions = [];
-        $this->daftarBuktiGaji = [];
-        $this->rekapCostCenter = [];
-        $this->dataLoaded = false;
-        $this->dataSudahAda = false;
-        $this->orgEselonInput = null;
-        $this->orgCurTujuan = null;
-        $this->costCenterAktif = null;
-        $this->namaDivisiAktif = null;
-        $this->karyawanRincian = [];
-        $this->totalBesarGaji = 0;
-        $this->totalPihakLain = 0;
-        $this->totalYangBersangkutan = 0;
+        $this->suspendAutoRefresh = true;
+
+        try {
+            $this->tanggalProsesGaji = null;
+            $this->tanggalValidTerakhir = null;
+            $this->noBuktiGaji = null;
+            $this->bankKas = null;
+            $this->lokasi = null;
+            $this->noBuktiOptions = [];
+            $this->bankKasOptions = [];
+            $this->lokasiOptions = [];
+            $this->daftarBuktiGaji = [];
+            $this->rekapCostCenter = [];
+            $this->dataLoaded = false;
+            $this->dataSudahAda = false;
+            $this->orgEselonInput = null;
+            $this->orgCurTujuan = null;
+            $this->costCenterAktif = null;
+            $this->namaDivisiAktif = null;
+            $this->karyawanRincian = [];
+            $this->totalBesarGaji = 0;
+            $this->totalPihakLain = 0;
+            $this->totalYangBersangkutan = 0;
+        } finally {
+            $this->suspendAutoRefresh = false;
+        }
 
         /*
          * Beritahu Blade/Alpine bahwa form sudah di-reset.
          */
-        $this->dispatch('form-direset');
+        $this->dispatch(self::EVENT_FORM_RESET);
     }
 
     /*

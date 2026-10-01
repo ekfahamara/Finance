@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\Tmempsalpay;
+use App\Models\VempSalPay;
 use App\Repositories\ThempSalRefRepository;
 use App\Repositories\TmempSalPayRepository;
 use App\Repositories\TmownerRepository;
+use App\Repositories\TrchartacctRepository;
 use App\Repositories\TrorgRepository;
 use App\Repositories\VempSalPayEmpRepository;
 use App\Repositories\VempSalPayRepository;
@@ -26,9 +29,14 @@ final class CollectingGajiService
         private readonly ThempSalRefRepository $thempSalRefRepo,
         private readonly TmownerRepository $tmOwnerRepo,
         private readonly TrorgRepository $trorgRepo,
+        private readonly TrchartacctRepository $trchartacctRepo,
     ) {}
 
     /**
+     * Opsi dropdown filter. Satu-satunya sumber adalah VEMPSALPAY
+     * (diisi manual); tanggal tanpa baris VEMPSALPAY menghasilkan
+     * opsi kosong — tanpa fallback ke VEMPSALPAYEMP.
+     *
      * @return array{
      *     noBukti: array<int, string>,
      *     bankKas: array<string, string>,
@@ -38,51 +46,14 @@ final class CollectingGajiService
     public function getDropdownOptions(
         string $tanggalProsesGaji
     ): array {
-        $noBukti = $this->repo
-            ->findDistinctNoBukti($tanggalProsesGaji);
-
-        if (! empty($noBukti)) {
-            return [
-                'noBukti' => $noBukti,
-                'bankKas' => collect(
-                    $this->repo->findDistinctBankGaji(
-                        $tanggalProsesGaji
-                    )
-                )
-                    ->mapWithKeys(
-                        fn ($value) => [
-                            $value => self::BANK_LABELS[$value] ?? $value,
-                        ]
-                    )
-                    ->all(),
-
-                'lokasi' => collect(
-                    $this->repo->findDistinctLokasi(
-                        $tanggalProsesGaji
-                    )
-                )
-                    ->mapWithKeys(
-                        fn ($value) => [
-                            $value => $value,
-                        ]
-                    )
-                    ->all(),
-            ];
-        }
-
-        /*
-         * Fallback tingkat-3: tanggal tanpa VEMPSALPAY memakai
-         * VEMPSALPAYEMP. Pemicu cukup noBukti kosong — bila tanggal
-         * tak punya baris vempsalpay, ketiganya kosong bersama
-         * sehingga satu tanggal selalu satu sumber.
-         */
         return [
-            'noBukti' => $this->vempSalPayEmpRepo
+            'noBukti' => $this->repo
                 ->findDistinctNoBukti($tanggalProsesGaji),
 
             'bankKas' => collect(
-                $this->vempSalPayEmpRepo
-                    ->findDistinctBankGaji($tanggalProsesGaji)
+                $this->repo->findDistinctBankGaji(
+                    $tanggalProsesGaji
+                )
             )
                 ->mapWithKeys(
                     fn ($value) => [
@@ -92,8 +63,9 @@ final class CollectingGajiService
                 ->all(),
 
             'lokasi' => collect(
-                $this->vempSalPayEmpRepo
-                    ->findDistinctLokasi($tanggalProsesGaji)
+                $this->repo->findDistinctLokasi(
+                    $tanggalProsesGaji
+                )
             )
                 ->mapWithKeys(
                     fn ($value) => [
@@ -104,35 +76,32 @@ final class CollectingGajiService
         ];
     }
 
+    /**
+     * Daftar Bukti Gaji untuk modal pemilih (FD No. 4,5,6).
+     *
+     * Sumber tunggal VEMPSALPAY: DISTINCT i_jour/bank/lokasi untuk
+     * periode bulan + filter organisasi, ORDER BY 1,2,3.
+     *
+     * @param  array<int, string>|null  $orgEselon
+     */
     public function getDaftarBukti(
         string $tanggalProsesGaji,
         ?string $bankKas = null,
         ?string $lokasi = null,
+        ?array $orgEselon = null,
     ): Collection {
-        $periode = substr(
-            $tanggalProsesGaji,
-            0,
-            7
-        );
-
-        $result = $this->repo->findByPeriode(
-            periode: $periode,
+        return $this->repo->findByPeriode(
+            periode: substr($tanggalProsesGaji, 0, 7),
+            orgEselon: $orgEselon,
             bankKas: $bankKas,
             lokasi: $lokasi,
         );
-
-        if ($result->isEmpty()) {
-            return $this->vempSalPayEmpRepo->findDaftarBukti(
-                periode: $periode,
-                bankKas: $bankKas,
-                lokasi: $lokasi,
-            );
-        }
-
-        return $result;
     }
 
     /**
+     * Rekap Cost Center (FD tabel Rekap: TMEMPSALPAY, fallback VEMPSALPAY).
+     *
+     * @param  array<int, string>|null  $daftarEselon  FD: SUBSTR(c_org_cur,1,2) IN (:daftar_eselon)
      * @return array{
      *     sudah_ada: bool,
      *     rows: array<int, array{
@@ -151,12 +120,14 @@ final class CollectingGajiService
         ?string $bankKas = null,
         ?string $lokasi = null,
         ?string $nomorBukti = null,
+        ?array $daftarEselon = null,
     ): array {
         $sudahAda = $this->tmemSalPayRepo->existsForFilter(
             tanggalProsesGaji: $tanggalProsesGaji,
             bankKas: $bankKas,
             lokasi: $lokasi,
             nomorBukti: $nomorBukti,
+            daftarEselon: $daftarEselon,
         );
 
         if ($sudahAda) {
@@ -166,25 +137,17 @@ final class CollectingGajiService
                     bankKas: $bankKas,
                     lokasi: $lokasi,
                     nomorBukti: $nomorBukti,
+                    daftarEselon: $daftarEselon,
                 );
 
             return [
                 'sudah_ada' => true,
-                'rows' => $rows
-                    ->map(fn ($row) => [
-                        'org_echl' => $row->org_echl,
-                        'org_cur' => $row->org_cur,
-                        'cost_center' => $row->cost_center,
-                        'lokasi' => $row->lokasi,
-                        'besar_gaji' => (float) $row->besar_gaji,
-                        'pihak_lain' => (float) $row->pihak_lain,
-                        'yang_bersangkutan' => (float) $row->yang_bersangkutan,
-                    ])
-                    ->values()
-                    ->all(),
+                'rows' => self::mapRekapRows($rows),
             ];
         }
 
+        // Satu-satunya sumber preview adalah VEMPSALPAY (diisi manual).
+        // VEMPSALPAY kosong = rekap kosong; tanpa fallback ke VEMPSALPAYEMP.
         $rows = $this->repo->findRekapCostCenter(
             tanggalProsesGaji: $tanggalProsesGaji,
             nomorGaji: $nomorBukti,
@@ -192,50 +155,182 @@ final class CollectingGajiService
             lokasiBayar: $lokasi,
         );
 
-        /*
-         * Fallback tingkat-3: bila TMEMPSALPAY maupun VEMPSALPAY
-         * kosong untuk filter ini, agregasi dari VEMPSALPAYEMP.
-         */
-        if ($rows->isEmpty()) {
-            $rows = $this->vempSalPayEmpRepo->findRekapFallback(
-                tanggalProsesGaji: $tanggalProsesGaji,
-                bankKas: $bankKas,
-                lokasi: $lokasi,
-                nomorBukti: $nomorBukti,
-            );
-        }
-
         return [
             'sudah_ada' => false,
-            'rows' => $rows
-                ->map(fn ($row) => [
-                    'org_echl' => $row->org_echl,
-                    'org_cur' => $row->org_cur,
-                    'cost_center' => $row->cost_center,
-                    'lokasi' => $row->lokasi,
-                    'besar_gaji' => (float) $row->besar_gaji,
-                    'pihak_lain' => (float) $row->pihak_lain,
-                    'yang_bersangkutan' => (float) $row->yang_bersangkutan,
-                ])
-                ->values()
-                ->all(),
+            'rows' => self::mapRekapRows($rows),
         ];
     }
 
+    /**
+     * @param  Collection<int, mixed>  $rows
+     * @return array<int, array<string, mixed>>
+     */
+    private static function mapRekapRows($rows): array
+    {
+        return $rows
+            ->map(fn ($row) => [
+                'org_echl' => $row->org_echl,
+                'org_cur' => $row->org_cur,
+                'cost_center' => $row->cost_center,
+                'lokasi' => $row->lokasi,
+                'besar_gaji' => (float) $row->besar_gaji,
+                'pihak_lain' => (float) $row->pihak_lain,
+                'yang_bersangkutan' => (float) $row->yang_bersangkutan,
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Pola LIKE tunggal untuk No. Bukti Gaji.
+     *
+     * Dipakai bersama oleh tampilan, guard Insert/Delete, rincian Ri,
+     * dan print — ketikan parsial dibungkus %...% agar match realtime,
+     * nilai exact (mis. dipilih dari autocomplete) tetap match,
+     * pola yang sudah mengandung % diteruskan apa adanya.
+     */
+    public function nomorBuktiPattern(?string $value): ?string
+    {
+        $keyword = trim((string) $value);
+
+        if ($keyword === '') {
+            return null;
+        }
+
+        return str_contains($keyword, '%') ? $keyword : "%{$keyword}%";
+    }
+
+    /**
+     * Rekap reactive untuk filter halaman (ketikan parsial didukung).
+     *
+     * Setiap filter yang kosong diabaikan sehingga tanggal saja
+     * menampilkan seluruh rekap.
+     *
+     * @param  array<int, string>|null  $daftarEselon
+     * @return array{sudah_ada: bool, rows: array<int, array<string, mixed>>}
+     */
+    public function getRekapReactive(
+        string $tanggalProsesGaji,
+        ?string $noBukti = null,
+        ?string $bankKas = null,
+        ?string $lokasi = null,
+        ?array $daftarEselon = null,
+    ): array {
+        return $this->getRekapCostCenter(
+            tanggalProsesGaji: $tanggalProsesGaji,
+            bankKas: blank($bankKas) ? null : $bankKas,
+            lokasi: blank($lokasi) ? null : $lokasi,
+            nomorBukti: $this->nomorBuktiPattern($noBukti),
+            daftarEselon: $daftarEselon,
+        );
+    }
+
+    /**
+     * Apakah rekap filter aktif berasal dari TMEMPSALPAY.
+     *
+     * @param  array<int, string>|null  $daftarEselon
+     */
+    public function isRekapFromTmempsalpay(
+        string $tanggalProsesGaji,
+        ?string $nomorBukti = null,
+        ?string $bankKas = null,
+        ?string $lokasi = null,
+        ?array $daftarEselon = null,
+    ): bool {
+        return $this->tmemSalPayRepo->existsForFilter(
+            tanggalProsesGaji: $tanggalProsesGaji,
+            bankKas: blank($bankKas) ? null : $bankKas,
+            lokasi: blank($lokasi) ? null : $lokasi,
+            nomorBukti: $this->nomorBuktiPattern($nomorBukti),
+            daftarEselon: $daftarEselon,
+        );
+    }
+
+    /**
+     * Resolve E_COST untuk judul Rekapitulasi FD.
+     *
+     * Sumber: DISTINCT c_cost dari tabel rekap aktif (tmempsalpay bila
+     * sudah_ada, else vempsalpay) untuk filter persis, dipetakan ke
+     * TRCHARTACCT.E_COST. Kode tanpa master memakai kodenya sendiri;
+     * beberapa kode digabung ' / '; tanpa kode mengembalikan '-'.
+     */
+    public function resolveECost(
+        string $tanggalProsesGaji,
+        ?string $nomorBukti = null,
+        ?string $bankKas = null,
+        ?string $lokasi = null,
+        bool $sudahAda = false,
+    ): string {
+        $query = $sudahAda
+            ? Tmempsalpay::query()->select('c_cost')
+            : VempSalPay::query()->select('c_cost');
+
+        $polaBukti = $this->nomorBuktiPattern($nomorBukti);
+
+        $codes = $query
+            ->whereDate('d_proc_gaji', $tanggalProsesGaji)
+            ->when(
+                filled($polaBukti),
+                fn ($q) => $q->where(
+                    $sudahAda ? 'i_inv_gaji' : 'i_jour',
+                    'like',
+                    $polaBukti
+                )
+            )
+            ->when(
+                filled($bankKas),
+                fn ($q) => $q->where('c_bank_gaji', 'like', $bankKas)
+            )
+            ->when(
+                filled($lokasi),
+                fn ($q) => $q->where('c_emp_payloc', 'like', $lokasi)
+            )
+            ->distinct()
+            ->pluck('c_cost')
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($codes->isEmpty()) {
+            return '-';
+        }
+
+        return $codes
+            ->map(function ($code) {
+                $master = $this->trchartacctRepo->findByCost($code);
+
+                return trim((string) ($master->e_cost ?? $code)) ?: $code;
+            })
+            ->unique()
+            ->sort()
+            ->values()
+            ->implode(' / ');
+    }
+
+    /**
+     * @param  array<int, string>|null  $daftarEselon
+     */
     public function insertCollectingGaji(
         string $tanggalProsesGaji,
         string $nomorBukti,
         string $bankKas,
         string $lokasi,
         string $iUser,
+        ?array $daftarEselon = null,
     ): int {
+        // Pola LIKE disamakan dengan tampilan agar guard dan baris
+        // yang di-insert konsisten dengan rekap yang terlihat.
+        $polaBukti = $this->nomorBuktiPattern($nomorBukti) ?? $nomorBukti;
+
         if (
             $this->tmemSalPayRepo
                 ->existsForFilter(
                     tanggalProsesGaji: $tanggalProsesGaji,
                     bankKas: $bankKas,
                     lokasi: $lokasi,
-                    nomorBukti: $nomorBukti,
+                    nomorBukti: $polaBukti,
+                    daftarEselon: $daftarEselon,
                 )
         ) {
             throw new \RuntimeException(
@@ -243,38 +338,24 @@ final class CollectingGajiService
             );
         }
 
+        // Satu-satunya sumber INSERT adalah VEMPSALPAY (diisi manual).
+        // Tanpa fallback ke VEMPSALPAYEMP.
         $jumlahBaris = $this->tmemSalPayRepo
             ->insertFromVempSalPay(
                 periodeGaji: $tanggalProsesGaji,
-                nomorBuktiGaji: $nomorBukti,
+                nomorBuktiGaji: $polaBukti,
                 bankGaji: $bankKas,
                 lokasiBayar: $lokasi,
                 iUser: $iUser,
             );
 
         /*
-         * Fallback tingkat-3: bila VEMPSALPAY kosong untuk filter
-         * ini, sisipkan dari VEMPSALPAYEMP. Prioritas tetap
-         * vempsalpay dulu.
-         */
-        if ($jumlahBaris === 0) {
-            $jumlahBaris = $this->tmemSalPayRepo
-                ->insertFromVempSalPayEmp(
-                    periodeGaji: $tanggalProsesGaji,
-                    nomorBuktiGaji: $nomorBukti,
-                    bankGaji: $bankKas,
-                    lokasiBayar: $lokasi,
-                    iUser: $iUser,
-                );
-        }
-
-        /*
-         * Kedua sumber kosong: tolak dengan pesan jelas
+         * VEMPSALPAY kosong: tolak dengan pesan jelas
          * daripada notifikasi sukses palsu.
          */
         if ($jumlahBaris === 0) {
             throw new \RuntimeException(
-                'Tidak ada baris sumber (VEMPSALPAY maupun VEMPSALPAYEMP) yang cocok dengan filter ini sehingga tidak ada yang di-insert.'
+                'Tidak ada baris VEMPSALPAY yang cocok dengan filter ini sehingga tidak ada yang di-insert.'
             );
         }
 
@@ -297,19 +378,27 @@ final class CollectingGajiService
             );
     }
 
+    /**
+     * @param  array<int, string>|null  $daftarEselon
+     */
     public function deleteCollectingGaji(
         string $tanggalProsesGaji,
         string $nomorBukti,
         string $bankKas,
         string $lokasi,
+        ?array $daftarEselon = null,
     ): int {
+        // Pola LIKE disamakan dengan tampilan (lihat insertCollectingGaji).
+        $polaBukti = $this->nomorBuktiPattern($nomorBukti) ?? $nomorBukti;
+
         if (
             ! $this->tmemSalPayRepo
                 ->existsForFilter(
                     tanggalProsesGaji: $tanggalProsesGaji,
                     bankKas: $bankKas,
                     lokasi: $lokasi,
-                    nomorBukti: $nomorBukti,
+                    nomorBukti: $polaBukti,
+                    daftarEselon: $daftarEselon,
                 )
         ) {
             throw new \RuntimeException(
@@ -320,7 +409,7 @@ final class CollectingGajiService
         return $this->tmemSalPayRepo
             ->deleteByFilter(
                 periodeGaji: $tanggalProsesGaji,
-                nomorBuktiGaji: $nomorBukti,
+                nomorBuktiGaji: $polaBukti,
                 bankGaji: $bankKas,
                 lokasiBayar: $lokasi,
             );
@@ -356,7 +445,7 @@ final class CollectingGajiService
                 orgCur: $orgCur,
                 bankKas: $bankKas,
                 lokasi: $lokasi,
-                nomorBukti: $nomorBukti,
+                nomorBukti: $this->nomorBuktiPattern($nomorBukti) ?? $nomorBukti,
             );
 
         $mapped = $rows
@@ -536,9 +625,6 @@ final class CollectingGajiService
             $rows[] = [
                 'cost_center' => (string) $rekap['cost_center'],
                 'items' => $detail['rows'],
-                'sub_besar' => $detail['total_besar_gaji'],
-                'sub_pot' => $detail['total_pihak_lain'],
-                'sub_bayar' => $detail['total_yang_bersangkutan'],
             ];
         }
 

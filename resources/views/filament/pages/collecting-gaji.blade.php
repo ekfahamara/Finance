@@ -1,23 +1,7 @@
 <x-filament-panels::page>
     <div class="rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
         <div class="p-6">
-            <div
-                class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5"
-                x-data
-                x-on:bukti-terpilih.window="
-                    const noBukti = String($event.detail.noBuktiGaji ?? '')
-                        .trim()
-                        .replaceAll(String.fromCharCode(39), '')
-                        .replaceAll(String.fromCharCode(34), '');
-
-                    const bankKas = String($event.detail.bankKas ?? '').trim();
-                    const lokasi = String($event.detail.lokasi ?? '').trim();
-
-                    $wire.set('noBuktiGaji', noBukti);
-                    $wire.set('bankKas', bankKas);
-                    $wire.set('lokasi', lokasi);
-                "
-            >
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
                 {{-- 1. Tanggal Proses Gaji --}}
                 <div>
                     <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -28,6 +12,7 @@
                         wire:ignore
                         x-data="{
                             picker: null,
+                            lastValid: @js($tanggalProsesGaji),
 
                             async init() {
                                 await this.waitForFlatpickr();
@@ -36,11 +21,12 @@
                                     dateFormat: 'Y-m-d',
                                     altInput: true,
                                     altFormat: 'd/m/Y',
-                                    allowInput: false,
+                                    allowInput: true,
                                     clickOpens: true,
                                     defaultDate: @js($tanggalProsesGaji),
 
                                     onChange: (selectedDates, dateStr) => {
+                                        this.lastValid = dateStr;
                                         this.$refs.dateInput.value = dateStr;
 
                                         this.$wire.set(
@@ -48,16 +34,13 @@
                                             dateStr
                                         );
                                     },
+
+                                    onClose: (selectedDates) => {
+                                        if (selectedDates.length === 0) {
+                                            this.picker.setDate(this.lastValid, false);
+                                        }
+                                    },
                                 });
-
-                                if (this.picker.altInput) {
-                                    this.picker.altInput.setAttribute('readonly', 'readonly');
-
-                                    this.picker.altInput.addEventListener(
-                                        'paste',
-                                        (e) => e.preventDefault()
-                                    );
-                                }
                             },
 
                             waitForFlatpickr() {
@@ -76,7 +59,8 @@
                                 });
                             },
                         }"
-                        x-on:form-direset.window="picker && picker.clear()"
+                        x-on:form-direset.window="picker && picker.clear(); lastValid = null"
+                        x-on:tanggal-ditolak.window="picker && picker.setDate(lastValid, false)"
                     >
                         <x-filament::input.wrapper>
                             <x-filament::input
@@ -90,22 +74,32 @@
                     </div>
                 </div>
 
-                {{-- 2. No. Bukti Gaji --}}
+                {{-- 2. No. Bukti Gaji (searchable, realtime) --}}
                 <div>
-                    <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <label
+                        class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                        for="noBuktiGajiInput"
+                    >
                         No. Bukti Gaji
                     </label>
 
                     <x-filament::input.wrapper>
                         <x-filament::input
+                            id="noBuktiGajiInput"
                             type="text"
-                            x-ref="noBuktiInput"
-                            placeholder="YY/MM/BG/xxxxx"
-                            x-mask="99/99/BG/99999"
-                            wire:model="noBuktiGaji"
+                            placeholder="Ketik untuk filter... (YY/MM/BG/xxxxx)"
+                            list="noBuktiGajiList"
+                            autocomplete="off"
+                            wire:model.live.debounce.500ms="noBuktiGaji"
                             class="h-10"
                         />
                     </x-filament::input.wrapper>
+
+                    <datalist id="noBuktiGajiList">
+                        @foreach ($noBuktiOptions as $option)
+                            <option value="{{ $option }}"></option>
+                        @endforeach
+                    </datalist>
                 </div>
 
                 {{-- 3. Bank/Kas --}}
@@ -117,7 +111,7 @@
                     <x-filament::input.wrapper>
                         <x-filament::input.select
                             x-ref="bankKasSelect"
-                            wire:model="bankKas"
+                            wire:model.live="bankKas"
                             class="h-10"
                         >
                             <option value="">-- Pilih Bank/Kas --</option>
@@ -143,7 +137,7 @@
                     <x-filament::input.wrapper>
                         <x-filament::input.select
                             x-ref="lokasiSelect"
-                            wire:model="lokasi"
+                            wire:model.live="lokasi"
                             class="h-10"
                         >
                             <option value="">-- Pilih Lokasi --</option>
@@ -160,7 +154,7 @@
                     </x-filament::input.wrapper>
                 </div>
 
-                {{-- 5. Tombol Pilih No. Bukti --}}
+                {{-- 5. Tombol Pilih No. Bukti (modal) --}}
                 <div>
                     <label class="mb-1 block text-sm font-medium text-transparent select-none">
                         Aksi
@@ -180,10 +174,16 @@
                         </button>
                     </div>
                 </div>
+
             </div>
 
-            {{-- 7. Show Rekap Cost Center --}}
-            <div class="mt-4 flex w-full items-center justify-between gap-4 rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 dark:border-white/10 dark:bg-white/5">
+            <p class="mt-4 text-xs text-gray-500 dark:text-gray-400">
+                Rekap dimuat otomatis saat Tanggal Proses Gaji dipilih (boleh diketik manual
+                format dd/mm/yyyy) dan ikut terfilter realtime setiap No. Bukti Gaji, Bank/Kas,
+                atau Lokasi berubah. Klik Show untuk memuat ulang secara manual.
+            </p>
+
+            <div class="mt-3 flex w-full items-center justify-between gap-4 rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 dark:border-white/10 dark:bg-white/5">
                 <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
                     Tampilkan Rekap Gaji per Cost Center
                 </span>
@@ -209,7 +209,6 @@
             <div class="flex items-center gap-2">
                 <span
                     wire:loading
-                    wire:target="showRekapCostCenter"
                     class="text-xs text-gray-500 dark:text-gray-400"
                 >
                     Memuat data...
@@ -305,7 +304,7 @@
                                 <x-filament::empty-state
                                     icon="heroicon-o-document-text"
                                     heading="Belum Ada Data"
-                                    description="Pilih Tanggal Proses Gaji, lalu isi Bank/Kas dan Lokasi (manual atau lewat Cari/Pilih No. Bukti) untuk menampilkan rekap Cost Center."
+                                    description="Pilih Tanggal Proses Gaji untuk menampilkan rekap Cost Center. Saring lebih lanjut dengan No. Bukti Gaji, Bank/Kas, atau Lokasi."
                                 />
                             </td>
                         </tr>
@@ -341,8 +340,8 @@
         </div>
     </div>
 
-    {{-- 11, 12. Jumlah Gaji Non-Corporate & Entry Rekap Gaji Manual --}}
-    <div class="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
+    {{-- Jumlah Gaji Non-Corporate --}}
+    <div class="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
         <x-filament::button
             color="info"
             icon="heroicon-m-building-office-2"
@@ -350,15 +349,6 @@
             class="justify-center"
         >
             Jumlah Gaji Non Corporate
-        </x-filament::button>
-
-        <x-filament::button
-            color="success"
-            icon="heroicon-m-pencil-square"
-            wire:click="entryRekapGajiManual"
-            class="justify-center"
-        >
-            Entry Rekap Gaji (Manual)
         </x-filament::button>
     </div>
 

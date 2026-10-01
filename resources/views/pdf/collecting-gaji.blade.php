@@ -16,17 +16,18 @@
         tr.subhead td { font-weight: bold; background:#ffffff; }
         .info td { border: none; padding: 1px 4px; }
         .ttd { margin-top: 18px; }
-        .ttd td { border: none; text-align: center; width: 50%; }
+        .ttd td { border: none; text-align: center; width: 33%; }
     </style>
 </head>
 <body>
-    <h2>{{ $judul }}</h2>
+    @foreach (($judulLines ?? [$judul]) as $baris)
+        <h2>{{ $baris }}</h2>
+    @endforeach
     <p class="periode">Periode : {{ $info['periode'] ?? '-' }}</p>
 
     <table class="info">
         <tr><td style="width:18%">Tanggal Proses Gaji</td><td style="width:2%">:</td><td style="width:30%">{{ $info['tanggal'] ?? '-' }}</td><td style="width:18%">Bank/Kas</td><td style="width:2%">:</td><td>{{ $info['bank'] ?? '-' }}</td></tr>
         <tr><td>No. Bukti Gaji</td><td>:</td><td>{{ $info['noBukti'] ?? '-' }}</td><td>Lokasi</td><td>:</td><td>{{ $info['lokasi'] ?? '-' }}</td></tr>
-        <tr><td>Otorisator</td><td>:</td><td>{{ $info['otorisator'] ?? '-' }}</td><td>Originator</td><td>:</td><td>{{ $info['originator'] ?? '-' }}</td></tr>
         <tr><td>Dicetak oleh</td><td>:</td><td colspan="4">{{ $info['printedBy'] ?? 'System' }} pada {{ $info['printedAt'] ?? '-' }}</td></tr>
     </table>
 
@@ -83,18 +84,12 @@
                             <td class="num">{{ number_format($it['pihak_lain'], 0, ',', '.') }}</td>
                             <td class="num">{{ number_format($it['yang_bersangkutan'], 0, ',', '.') }}</td>
                         </tr>
+                        @php
+                            $gGaji += $it['besar_gaji']; $gPot += $it['pihak_lain']; $gBayar += $it['yang_bersangkutan'];
+                        @endphp
                     @empty
                         <tr><td class="ctr">-</td><td colspan="8">(tidak ada data karyawan)</td></tr>
                     @endforelse
-                    <tr class="total">
-                        <td class="ctr" colspan="6">SUBTOTAL</td>
-                        <td class="num">{{ number_format($org['sub_besar'], 0, ',', '.') }}</td>
-                        <td class="num">{{ number_format($org['sub_pot'], 0, ',', '.') }}</td>
-                        <td class="num">{{ number_format($org['sub_bayar'], 0, ',', '.') }}</td>
-                    </tr>
-                    @php
-                        $gGaji += $org['sub_besar']; $gPot += $org['sub_pot']; $gBayar += $org['sub_bayar'];
-                    @endphp
                 @endforeach
                 <tr class="total">
                     <td class="ctr" colspan="6">GRAND TOTAL</td>
@@ -107,9 +102,9 @@
     @endif
 
     <table class="ttd">
-        <tr><td>Otorisator</td><td>Originator</td></tr>
-        <tr><td style="height:50px"></td><td></td></tr>
-        <tr><td><strong>{{ $info['otorisator'] ?? '' }}</strong></td><td><strong>{{ $info['originator'] ?? '' }}</strong></td></tr>
+        <tr><td>Disiapkan</td><td>Diverifikasi</td><td>Disetujui</td></tr>
+        <tr><td style="height:50px"></td><td></td><td></td></tr>
+        <tr><td><strong>{{ $info['disiapkan'] ?? '' }}</strong></td><td><strong>{{ $info['diverifikasi'] ?? '' }}</strong></td><td><strong>( .................................... )</strong></td></tr>
     </table>
 </body>
 </html>

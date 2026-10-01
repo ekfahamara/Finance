@@ -75,13 +75,18 @@ class VempSalPayRepository
     }
 
     /**
-     * Popup Daftar Bukti Gaji.
+     * Popup Daftar Bukti Gaji (FD No. 4,5,6).
      *
-     * FD:
-     * WHERE periode bulan
-     * AND SUBSTR(c_org_cur, 1, 2) IN (:organisasi)
+     * FD (prefix DBFISP0. dilepas, pakai tabel polos):
+     * SELECT DISTINCT i_jour AS NOMOR_BUKTI_GAJI, c_bank_gaji AS DIBAYAR_VIA,
+     *        c_emp_payloc AS LOKASI
+     * FROM vempsalpay
+     * WHERE TO_CHAR(d_proc_gaji, 'yyyy-mm') = :periode
+     *   AND SUBSTR(c_org_cur, 1, 2) IN (:organisasi)
+     * GROUP BY i_jour, c_bank_gaji, c_emp_payloc
+     * ORDER BY 1, 2, 3
      *
-     * Filter bank/lokasi bersifat opsional.
+     * Filter bank/lokasi bersifat opsional (penyempitan client-side).
      *
      * @param  array<int, string>|null  $orgEselon
      */
@@ -132,10 +137,21 @@ class VempSalPayRepository
     }
 
     /**
-     * Preview Rekap Cost Center dari VEMPSALPAY.
+     * Preview Rekap Cost Center dari VEMPSALPAY (FD: jika data belum ada
+     * di TMEMPSALPAY).
      *
-     * Dipakai ketika kombinasi filter belum ditemukan
-     * di TMEMPSALPAY.
+     * FD (prefix DBFISP0. dilepas, pakai tabel polos):
+     * SELECT a.c_org_echl, a.c_org_cur, b.n_org, a.c_emp_payloc,
+     *        SUM(a.v_emp_tunjgaji), SUM(a.v_emp_potgaji),
+     *        SUM(a.v_emp_tunjgaji) - SUM(a.v_emp_potgaji), a.c_cost AS coa
+     * FROM vempsalpay a, trorg b
+     * WHERE a.d_proc_gaji = :periode_gaji
+     *   AND a.c_org_cur = b.c_org_cur
+     * GROUP BY a.c_org_echl, a.c_org_cur, b.n_org, a.c_emp_payloc, a.c_cost
+     * ORDER BY 1, 2, 4
+     *
+     * Filter nomor/bank/lokasi tetap aktif (di FD di-comment) karena
+     * Show mewajibkan ketiganya; JOIN dibuat inner sesuai FD.
      */
     public function findRekapCostCenter(
         string $tanggalProsesGaji,
@@ -145,7 +161,7 @@ class VempSalPayRepository
     ): Collection {
         return VempSalPay::query()
             ->from('vempsalpay as a')
-            ->leftJoin(
+            ->join(
                 'trorg as b',
                 'a.c_org_cur',
                 '=',

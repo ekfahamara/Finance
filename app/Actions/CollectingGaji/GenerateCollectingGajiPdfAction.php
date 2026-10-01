@@ -13,10 +13,16 @@ final class GenerateCollectingGajiPdfAction
     ) {}
 
     /**
+     * Cetak Rekapitulasi FD:
+     * REKAPITULASI PEMBAYARAN <e_cost> VIA <bank> (<lokasi>)
+     * BULAN <MM> TAHUN <YYYY>
+     *
+     * TTD: Disiapkan (Originator) | Diverifikasi (Otorisator) | Disetujui (kosong).
+     *
      * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
      * @param  array<int, array<string, mixed>>  $rekapCostCenter
      * @param  array<int, array{nik: string, nama: string, jabatan: string}>  $daftarOtorisator
-     * @return array{judul: string, info: array<string, string>, rows: array<int, array<string, mixed>>, jenis: string, filename: string, pdf: string}
+     * @return array{judul: string, judulLines: array<int, string>, info: array<string, string>, rows: array<int, array<string, mixed>>, jenis: string, filename: string, pdf: string}
      */
     public function handle(
         array $filter,
@@ -41,15 +47,30 @@ final class GenerateCollectingGajiPdfAction
 
         $carbon = Carbon::parse((string) $filter['tanggalProsesGaji']);
 
-        $judul = 'REKAPITULASI PEMBAYARAN VIA '
-            .$bankNama
-            .' ('.($filter['lokasi'] ?? '-').')'
-            .' BULAN '.$carbon->format('m')
-            .' TAHUN '.$carbon->format('Y');
+        $eCost = $this->service->resolveECost(
+            tanggalProsesGaji: (string) $filter['tanggalProsesGaji'],
+            nomorBukti: $filter['nomorBukti'] ?? null,
+            bankKas: $filter['bankKas'] ?? null,
+            lokasi: $filter['lokasi'] ?? null,
+            sudahAda: collect($rekapCostCenter)->isNotEmpty()
+                && $this->service->isRekapFromTmempsalpay(
+                    tanggalProsesGaji: (string) $filter['tanggalProsesGaji'],
+                    nomorBukti: $filter['nomorBukti'] ?? null,
+                    bankKas: $filter['bankKas'] ?? null,
+                    lokasi: $filter['lokasi'] ?? null,
+                ),
+        );
 
-        if ($jenisPrint !== 'rincian') {
-            // judul rekap tanpa embel-embel
-        } else {
+        $judulLines = [
+            'REKAPITULASI PEMBAYARAN '.$eCost,
+            'VIA '.$bankNama,
+            '('.($filter['lokasi'] ?? '-').')',
+            'BULAN '.$carbon->format('m').' TAHUN '.$carbon->format('Y'),
+        ];
+
+        $judul = implode(' ', $judulLines);
+
+        if ($jenisPrint === 'rincian') {
             $judul .= ' - RINCIAN PER NIK';
         }
 
@@ -63,8 +84,9 @@ final class GenerateCollectingGajiPdfAction
             'noBukti' => $filter['nomorBukti'] ?? '-',
             'bank' => ($filter['bankKas'] ?? '-').' - '.$bankNama,
             'lokasi' => $filter['lokasi'] ?? '-',
-            'otorisator' => $otorisatorNIK.' - '.$otorisatorNama.' ('.$otorisatorJabatan.')',
-            'originator' => $originatorNIK.' - '.$originatorNama,
+            // TTD FD: Disiapkan = Originator, Diverifikasi = Otorisator (tanpa duplikasi).
+            'disiapkan' => $originatorNIK.' - '.$originatorNama,
+            'diverifikasi' => $otorisatorNIK.' - '.$otorisatorNama.' ('.$otorisatorJabatan.')',
             'printedBy' => $printedBy,
             'printedAt' => now('Asia/Jakarta')->format('d/m/Y H:i'),
         ];
@@ -78,6 +100,7 @@ final class GenerateCollectingGajiPdfAction
         );
 
         $pdfContent = Pdf::loadView('pdf.collecting-gaji', [
+            'judulLines' => $judulLines,
             'judul' => $judul,
             'info' => $info,
             'rows' => $rows,
@@ -88,6 +111,7 @@ final class GenerateCollectingGajiPdfAction
 
         return [
             'judul' => $judul,
+            'judulLines' => $judulLines,
             'info' => $info,
             'rows' => $rows,
             'jenis' => $jenisPrint,
