@@ -45,6 +45,26 @@ class PembayaranGaji extends Page implements HasForms
 
     public bool $showPrintModal = false;
 
+    public bool $showTransferModal = false;
+
+    public array $transferData = [
+        'jenis_transfer' => 'TRA',
+        'operator_nik' => '',
+        'operator_nama' => '',
+        'operator_jabatan' => '',
+        'originator_nik' => '',
+        'originator_nama' => '',
+        'originator_jabatan' => '',
+        'berita_penerima' => '',
+        'biaya_bank' => 'BENEFICIARY',
+        'rekening_an' => '',
+        'nama_penerima' => '',
+        'alamat_penerima' => '',
+        'no_rekening' => '',
+        'bank_penerima' => '',
+        'nama_alamat_bank' => '',
+    ];
+
     public function getTitle(): string
     {
         return 'Pembayaran Gaji';
@@ -408,17 +428,82 @@ class PembayaranGaji extends Page implements HasForms
             ->statePath('data');
     }
 
+    // public function konfirmasiTransfer(): void
+    // {
+    //     // validasi data FrmTransVch
+    //     $this->showPrintModal = false;
+
+    //     // setelah OK:
+    //     $this->printBuktiTransfer();
+    // } 
+
+    // public function printBuktiTransfer(): void
+    // {
+    //     // generate / preview KU_TR00.rpt
+    // }
+    
+    // public function print(): void
+    // {
+    //     if (empty($this->rincianGaji)) {
+    //         Notification::make()->title('Pilih bukti gaji terlebih dahulu untuk mencetak')->warning()->send();
+
+    //         return;
+    //     }
+    //     $this->showPrintModal = true;
+    // }
+
     public function print(): void
     {
-        if (empty($this->rincianGaji)) {
-            Notification::make()->title('Pilih bukti gaji terlebih dahulu untuk mencetak')->warning()->send();
+    if (empty($this->rincianGaji)) {
+        Notification::make()
+            ->title('Pilih bukti gaji terlebih dahulu untuk mencetak')
+            ->warning()
+            ->send();
+
+        return;
+    }
+
+    $this->showPrintModal = true;
+    }
+    
+    public function bukaFrmTransVch(): void
+    {
+        $this->showPrintModal = false;
+
+        $this->showTransferModal = true;
+    }
+
+    public function konfirmasiTransfer(): void
+    {
+        if (empty($this->transferData['jenis_transfer'])) {
+            Notification::make()
+                ->title('Jenis transfer belum dipilih')
+                ->warning()
+                ->send();
 
             return;
         }
 
-        $this->showPrintModal = true;
-    }
+        if (empty($this->transferData['no_rekening'])) {
+            Notification::make()
+                ->title('Nomor rekening penerima belum diisi')
+                ->warning()
+                ->send();
 
+            return;
+        }
+
+        $this->showTransferModal = false;
+
+        Notification::make()
+            ->title('Data transfer dikonfirmasi')
+            ->success()
+            ->send();
+
+        // Sementara:
+        // nanti di sini kita panggil KU_TR00.rpt
+    }
+    
     public function insert(): void
     {
         $state = $this->form->getState();

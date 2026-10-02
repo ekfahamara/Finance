@@ -112,4 +112,6 @@
     {{-- Modal Print Voucher Kas Keluar --}}
     @include('filament.pages.partials.modal-print-voucher')
 
+    {{-- Modal FrmTransVch --}}
+    @include('filament.pages.partials.modal-transfer-voucher')
 </x-filament-panels::page>

@@ -24,6 +24,13 @@
                     Print Sekarang
                 </x-filament::button>
                 <x-filament::button
+                    color="success"
+                    icon="heroicon-o-arrow-right"
+                    wire:click="bukaFrmTransVch"
+                >
+                    Lanjut ke Transfer
+                </x-filament::button>
+                <x-filament::button
                     color="gray"
                     wire:click="$set('showPrintModal', false)"
                 >
