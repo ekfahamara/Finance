@@ -6,7 +6,7 @@
     <style>
         body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #000; }
         h2 { text-align: center; font-size: 15px; margin: 0 0 2px 0; }
-        .periode { text-align: center; font-size: 11px; margin: 0 0 10px 0; }
+        h2:last-of-type { margin-bottom: 10px; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
         th, td { border: 1px solid #000; padding: 4px 6px; }
         th { background: #6992d1; color: #fff; font-weight: bold; text-align: center; }
@@ -14,7 +14,6 @@
         td.ctr { text-align: center; }
         tr.total td { font-weight: bold; background:#ffffff; }
         tr.subhead td { font-weight: bold; background:#ffffff; }
-        .info td { border: none; padding: 1px 4px; }
         .ttd { margin-top: 18px; }
         .ttd td { border: none; text-align: center; width: 33%; }
     </style>
@@ -23,13 +22,6 @@
     @foreach (($judulLines ?? [$judul]) as $baris)
         <h2>{{ $baris }}</h2>
     @endforeach
-    <p class="periode">Periode : {{ $info['periode'] ?? '-' }}</p>
-
-    <table class="info">
-        <tr><td style="width:18%">Tanggal Proses Gaji</td><td style="width:2%">:</td><td style="width:30%">{{ $info['tanggal'] ?? '-' }}</td><td style="width:18%">Bank/Kas</td><td style="width:2%">:</td><td>{{ $info['bank'] ?? '-' }}</td></tr>
-        <tr><td>No. Bukti Gaji</td><td>:</td><td>{{ $info['noBukti'] ?? '-' }}</td><td>Lokasi</td><td>:</td><td>{{ $info['lokasi'] ?? '-' }}</td></tr>
-        <tr><td>Dicetak oleh</td><td>:</td><td colspan="4">{{ $info['printedBy'] ?? 'System' }} pada {{ $info['printedAt'] ?? '-' }}</td></tr>
-    </table>
 
     @if (($jenis ?? 'rekap') !== 'rincian')
         <table>
@@ -54,7 +46,7 @@
                     @endphp
                 @endforeach
                 <tr class="total">
-                    <td class="ctr" colspan="3">TOTAL</td>
+                    <td class="ctr" colspan="3">TOTAL GAJI VIA {{ $info['bankNama'] ?? '' }}</td>
                     <td class="num">{{ number_format($tGaji, 0, ',', '.') }}</td>
                     <td class="num">{{ number_format($tPot, 0, ',', '.') }}</td>
                     <td class="num">{{ number_format($tBayar, 0, ',', '.') }}</td>
@@ -92,7 +84,7 @@
                     @endforelse
                 @endforeach
                 <tr class="total">
-                    <td class="ctr" colspan="6">GRAND TOTAL</td>
+                    <td class="ctr" colspan="6">TOTAL GAJI VIA {{ $info['bankNama'] ?? '' }}</td>
                     <td class="num">{{ number_format($gGaji, 0, ',', '.') }}</td>
                     <td class="num">{{ number_format($gPot, 0, ',', '.') }}</td>
                     <td class="num">{{ number_format($gBayar, 0, ',', '.') }}</td>

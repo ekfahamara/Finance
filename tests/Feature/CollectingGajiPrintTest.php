@@ -102,16 +102,26 @@ test('cetak rekap memakai judul FD dan footer tiga kolom', function () {
         'TEST',
     );
 
-    expect($out['judul'])->toStartWith('REKAPITULASI PEMBAYARAN 50A / 50D VIA BANK RAKYAT INDONESIA (KP2) BULAN 03 TAHUN 2025')
+    expect($out['judul'])->toStartWith('REKAPITULASI PEMBAYARAN 50A / 50D VIA BANK RAKYAT INDONESIA (KP2) BULAN MARET TAHUN 2025')
         ->and($out['judulLines'])->toHaveCount(4)
         ->and($out['info'])->toHaveKeys(['disiapkan', 'diverifikasi'])
         ->and($out['info'])->not->toHaveKey('otorisator')
         ->and($out['info']['disiapkan'])->toContain('EKY SANDRA Y')
         ->and($out['info']['diverifikasi'])->toContain('LUKMAN FAUJI')
         ->and($out['pdf'])->not->toBeEmpty();
+
+    $html = view('pdf.collecting-gaji', [
+        'judulLines' => $out['judulLines'],
+        'judul' => $out['judul'],
+        'info' => $out['info'],
+        'rows' => $out['rows'],
+        'jenis' => 'rekap',
+    ])->render();
+
+    expect($html)->toContain('TOTAL GAJI VIA BANK RAKYAT INDONESIA');
 });
 
-test('cetak rincian tanpa baris subtotal dan tetap grand total', function () {
+test('cetak rincian tanpa baris subtotal dan total via bank', function () {
     Tmempsalpay::query()
         ->whereDate('d_proc_gaji', '2025-03-21')
         ->delete();
@@ -151,7 +161,8 @@ test('cetak rincian tanpa baris subtotal dan tetap grand total', function () {
     ])->render();
 
     expect($html)->not->toContain('SUBTOTAL')
-        ->and($html)->toContain('GRAND TOTAL')
+        ->and($html)->not->toContain('GRAND TOTAL')
+        ->and($html)->toContain('TOTAL GAJI VIA BANK RAKYAT INDONESIA')
         ->and($html)->toContain('Disiapkan')
         ->and($html)->toContain('Diverifikasi')
         ->and($html)->toContain('Disetujui');

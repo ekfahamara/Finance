@@ -65,7 +65,7 @@ final class GenerateCollectingGajiPdfAction
             'REKAPITULASI PEMBAYARAN '.$eCost,
             'VIA '.$bankNama,
             '('.($filter['lokasi'] ?? '-').')',
-            'BULAN '.$carbon->format('m').' TAHUN '.$carbon->format('Y'),
+            'BULAN '.strtoupper($this->service->bulanIndonesia((int) $carbon->format('n'))).' TAHUN '.$carbon->format('Y'),
         ];
 
         $judul = implode(' ', $judulLines);
@@ -83,6 +83,7 @@ final class GenerateCollectingGajiPdfAction
             'tanggal' => $carbon->format('d/m/Y'),
             'noBukti' => $filter['nomorBukti'] ?? '-',
             'bank' => ($filter['bankKas'] ?? '-').' - '.$bankNama,
+            'bankNama' => $bankNama,
             'lokasi' => $filter['lokasi'] ?? '-',
             // TTD FD: Disiapkan = Originator, Diverifikasi = Otorisator (tanpa duplikasi).
             'disiapkan' => $originatorNIK.' - '.$originatorNama,

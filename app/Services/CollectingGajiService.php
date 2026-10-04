@@ -517,10 +517,12 @@ final class CollectingGajiService
         return $bankNames[$bankKas ?? ''] ?? ($bankKas ?? '-');
     }
 
-    public function namaBulanIndonesia(
-        string $tanggal
-    ): string {
-        $bulanIndonesia = [
+    /**
+     * @return array<int, string>
+     */
+    private static function daftarBulanIndonesia(): array
+    {
+        return [
             1 => 'Januari',
             2 => 'Februari',
             3 => 'Maret',
@@ -534,12 +536,22 @@ final class CollectingGajiService
             11 => 'November',
             12 => 'Desember',
         ];
+    }
 
+    public function namaBulanIndonesia(
+        string $tanggal
+    ): string {
         $carbon = Carbon::parse($tanggal);
 
-        return $bulanIndonesia[(int) $carbon->format('n')]
+        return $this->bulanIndonesia((int) $carbon->format('n'))
             .' '
             .$carbon->format('Y');
+    }
+
+    public function bulanIndonesia(
+        int $bulan
+    ): string {
+        return self::daftarBulanIndonesia()[$bulan] ?? '-';
     }
 
     /**

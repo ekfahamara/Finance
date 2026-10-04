@@ -5,9 +5,11 @@ namespace App\Filament\Pages;
 use App\Actions\CollectingGaji\GenerateCollectingGajiPdfAction;
 use App\Services\CollectingGajiService;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Illuminate\Support\Str;
 
 class CollectingGaji extends Page
 {
@@ -664,7 +666,7 @@ class CollectingGaji extends Page
         $this->originatorNama = $nama;
     }
 
-    public function konfirmasiCetak()
+    public function konfirmasiCetak(): void
     {
         if (
             blank($this->otorisatorNIK)
@@ -708,14 +710,42 @@ class CollectingGaji extends Page
             $this->originatorNIK,
             $this->originatorNama,
             $this->daftarOtorisator,
-            auth()->user()->name ?? self::FALLBACK_USER,
+            auth()->user()?->name ?? self::FALLBACK_USER,
         );
 
-        return response()->streamDownload(
-            fn () => print ($out['pdf']),
-            $out['filename'],
-            ['Content-Type' => 'application/pdf']
-        );
+        $previewToken = (string) Str::uuid();
+        cache()->put("collecting_gaji_pdf_{$previewToken}", [
+            'pdf' => base64_encode($out['pdf']),
+            'filename' => $out['filename'],
+        ], now()->addMinutes(30));
+
+        $previewUrl  = route('collecting-gaji.preview-pdf', ['token' => $previewToken]);
+        $downloadUrl = route('collecting-gaji.download-pdf', ['token' => $previewToken]);
+
+        /*
+         * Buka tab preview langsung via JS injeksi browser (Livewire 3).
+         * dispatch() hanya mengirim Livewire event — tidak akan ditangkap
+         * x-on:*.window. Maka pakai $this->js() untuk memastikan
+         * window.open() benar-benar dipanggil di sisi browser.
+         */
+        $safeUrl = addslashes($previewUrl);
+        $this->js("window.open('{$safeUrl}', '_blank')");
+        $this->dispatch('buka-tab-baru', url: $previewUrl);
+
+        Notification::make()
+            ->success()
+            ->title('Preview Print Terbuka di Tab Baru')
+            ->body('Jika tab tidak muncul, klik tombol di bawah (popup blocker mungkin aktif).')
+            ->actions([
+                Action::make('buka_preview')
+                    ->label('Buka Preview')
+                    ->url($previewUrl, shouldOpenInNewTab: true),
+                Action::make('download_langsung')
+                    ->label('Download PDF')
+                    ->color('gray')
+                    ->url($downloadUrl, shouldOpenInNewTab: false),
+            ])
+            ->send();
     }
 
     /*

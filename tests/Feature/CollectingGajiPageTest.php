@@ -195,7 +195,8 @@ test('print opens modal and populates otorisator and originator', function () {
         ->assertSet('otorisatorNIK', '140300')
         ->assertSet('originatorNIK', '150155')
         ->call('konfirmasiCetak')
-        ->assertDispatched('close-modal', id: 'print-transaksi-gaji');
+        ->assertDispatched('close-modal', id: 'print-transaksi-gaji')
+        ->assertDispatched('buka-tab-baru');
 });
 
 test('typing an invalid date is rejected and reverts to last valid date', function () {
@@ -285,4 +286,21 @@ test('insert on date without any source is refused with clear message', function
     expect(Tmempsalpay::query()
         ->whereDate('d_proc_gaji', '2025-01-01')
         ->count())->toBe(0);
+});
+
+test('preview pdf route returns inline pdf response', function () {
+    $response = $this->get(route('collecting-gaji.preview-pdf', [
+        'tanggalProsesGaji' => '2025-03-21',
+        'nomorBukti' => '25/03/BG/00001',
+        'bankKas' => 'BBD',
+        'lokasi' => 'KP2',
+        'jenisPrint' => 'rekap',
+        'otorisatorNIK' => '140300',
+        'originatorNIK' => '150155',
+    ]));
+
+    $response->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    expect($response->headers->get('Content-Disposition'))->toContain('inline');
 });

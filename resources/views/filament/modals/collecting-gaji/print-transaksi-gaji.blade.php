@@ -1,6 +1,11 @@
 {{-- Pilihan Print --}}
 <div class="space-y-4">
 
+    <div class="flex items-start gap-2 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
+        <x-filament::icon icon="heroicon-o-information-circle" class="mt-0.5 h-4 w-4 shrink-0" />
+        <span>Dokumen PDF akan ditampilkan terlebih dahulu di tab baru untuk preview. Anda dapat meneliti, mencetak, atau mengunduhnya langsung dari tab tersebut.</span>
+    </div>
+
     <div>
         <h4 class="text-sm font-semibold text-gray-950 dark:text-white">
             Pilihan Print
@@ -130,9 +135,10 @@
 
         <x-filament::button
             color="primary"
+            icon="heroicon-m-eye"
             wire:click="konfirmasiCetak"
         >
-            OK
+            Buka Preview (Tab Baru)
         </x-filament::button>
 
         <x-filament::button
