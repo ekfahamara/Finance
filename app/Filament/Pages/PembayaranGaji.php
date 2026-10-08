@@ -45,9 +45,9 @@ class PembayaranGaji extends Page implements HasForms
 
     public bool $showPrintModal = false;
 
-    public bool $showTransferModal = false;
+    public bool $showFormNotaTransferModal = false;
 
-    public array $transferData = [
+    public array $formNotaTransferData = [
         'jenis_transfer' => 'TRA',
         'operator_nik' => '',
         'operator_nama' => '',
@@ -63,7 +63,18 @@ class PembayaranGaji extends Page implements HasForms
         'no_rekening' => '',
         'bank_penerima' => '',
         'nama_alamat_bank' => '',
+        'bank_koresponden' => '',
     ];
+
+    /**
+     * @var array<int, array{nik: string, nama: string, jabatan: string}>
+     */
+    public array $daftarOperatorFormNotaTransfer = [];
+
+    /**
+     * @var array<int, array{nik: string, nama: string, jabatan: string}>
+     */
+    public array $daftarOriginatorFormNotaTransfer = [];
 
     public function getTitle(): string
     {
@@ -78,6 +89,9 @@ class PembayaranGaji extends Page implements HasForms
 
         $this->rincianGaji = [];
         $this->showPrintModal = false;
+        $this->showFormNotaTransferModal = false;
+        $this->daftarOperatorFormNotaTransfer = [];
+        $this->daftarOriginatorFormNotaTransfer = [];
 
         $this->form->fill([
             'nomor_bukti' => '',
@@ -428,20 +442,20 @@ class PembayaranGaji extends Page implements HasForms
             ->statePath('data');
     }
 
-    // public function konfirmasiTransfer(): void
+    // public function konfirmasiFormNotaTransfer(): void
     // {
-    //     // validasi data FrmTransVch
-    //     $this->showPrintModal = false;
+    //     // validasi data FormNotaTransfer
+    //     $this->showFormNotaTransferModal = false;
 
     //     // setelah OK:
-    //     $this->printBuktiTransfer();
-    // } 
+    //     $this->showPrintModal = true;
+    // }
 
     // public function printBuktiTransfer(): void
     // {
     //     // generate / preview KU_TR00.rpt
     // }
-    
+
     // public function print(): void
     // {
     //     if (empty($this->rincianGaji)) {
@@ -449,33 +463,61 @@ class PembayaranGaji extends Page implements HasForms
 
     //         return;
     //     }
-    //     $this->showPrintModal = true;
+    //     $this->bukaFormNotaTransfer();
     // }
 
     public function print(): void
     {
-    if (empty($this->rincianGaji)) {
-        Notification::make()
-            ->title('Pilih bukti gaji terlebih dahulu untuk mencetak')
-            ->warning()
-            ->send();
+        if (empty($this->rincianGaji)) {
+            Notification::make()
+                ->title('Pilih bukti gaji terlebih dahulu untuk mencetak')
+                ->warning()
+                ->send();
 
-        return;
+            return;
+        }
+
+        $this->bukaFormNotaTransfer();
     }
 
-    $this->showPrintModal = true;
-    }
-    
-    public function bukaFrmTransVch(): void
+    public function bukaFormNotaTransfer(): void
     {
         $this->showPrintModal = false;
+        $this->showFormNotaTransferModal = true;
 
-        $this->showTransferModal = true;
+        try {
+            $service = app(PembayaranGajiService::class);
+            $this->daftarOperatorFormNotaTransfer = $service->getOtorisatorTransferOptions();
+            $this->daftarOriginatorFormNotaTransfer = $service->getOriginatorTransferOptions();
+        } catch (Throwable $e) {
+            report($e);
+            $this->daftarOperatorFormNotaTransfer = [];
+            $this->daftarOriginatorFormNotaTransfer = [];
+
+            Notification::make()
+                ->title('Daftar otorisator tidak dapat dimuat, silakan isi manual')
+                ->warning()
+                ->send();
+        }
     }
 
-    public function konfirmasiTransfer(): void
+    public function pilihOperatorFormNotaTransfer(string $nik, string $nama, string $jabatan = ''): void
     {
-        if (empty($this->transferData['jenis_transfer'])) {
+        $this->formNotaTransferData['operator_nik'] = $nik;
+        $this->formNotaTransferData['operator_nama'] = $nama;
+        $this->formNotaTransferData['operator_jabatan'] = $jabatan;
+    }
+
+    public function pilihOriginatorFormNotaTransfer(string $nik, string $nama, string $jabatan = ''): void
+    {
+        $this->formNotaTransferData['originator_nik'] = $nik;
+        $this->formNotaTransferData['originator_nama'] = $nama;
+        $this->formNotaTransferData['originator_jabatan'] = $jabatan;
+    }
+
+    public function konfirmasiFormNotaTransfer(): void
+    {
+        if (empty($this->formNotaTransferData['jenis_transfer'])) {
             Notification::make()
                 ->title('Jenis transfer belum dipilih')
                 ->warning()
@@ -484,7 +526,36 @@ class PembayaranGaji extends Page implements HasForms
             return;
         }
 
-        if (empty($this->transferData['no_rekening'])) {
+        if (empty($this->formNotaTransferData['operator_nik']) || empty($this->formNotaTransferData['operator_nama'])) {
+            Notification::make()
+                ->title('Otorisator belum dipilih')
+                ->body('Double-click baris otorisator yang dimaksud.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        if (empty($this->formNotaTransferData['originator_nik']) || empty($this->formNotaTransferData['originator_nama'])) {
+            Notification::make()
+                ->title('Originator belum dipilih')
+                ->body('Double-click baris originator yang dimaksud.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        if (empty($this->formNotaTransferData['nama_penerima'])) {
+            Notification::make()
+                ->title('Nama penerima belum diisi')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        if (empty($this->formNotaTransferData['no_rekening'])) {
             Notification::make()
                 ->title('Nomor rekening penerima belum diisi')
                 ->warning()
@@ -493,17 +564,53 @@ class PembayaranGaji extends Page implements HasForms
             return;
         }
 
-        $this->showTransferModal = false;
+        if (empty($this->formNotaTransferData['nama_alamat_bank'])) {
+            Notification::make()
+                ->title('Nama dan alamat bank penerima belum diisi')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $this->showFormNotaTransferModal = false;
+        $this->showPrintModal = true;
 
         Notification::make()
-            ->title('Data transfer dikonfirmasi')
+            ->title('Data transfer dikonfirmasi, bukti cash-out siap dicetak')
             ->success()
             ->send();
-
-        // Sementara:
-        // nanti di sini kita panggil KU_TR00.rpt
     }
-    
+
+    public function unduhBuktiPdf()
+    {
+        if (empty($this->rincianGaji)) {
+            Notification::make()
+                ->title('Pilih bukti gaji terlebih dahulu untuk mencetak')
+                ->warning()
+                ->send();
+
+            return null;
+        }
+
+        $user = auth()->user();
+        $printedBy = $user instanceof User ? $user->name : 'CASHOUT';
+
+        $out = app(\App\Actions\PembayaranGaji\GeneratePembayaranGajiPdfAction::class)->handle(
+            $this->data ?? [],
+            $this->rincianGaji,
+            $this->formNotaTransferData,
+            $this->jumlahPembayaran,
+            $printedBy,
+        );
+
+        return response()->streamDownload(
+            fn () => print ($out['pdf']),
+            $out['filename'],
+            ['Content-Type' => 'application/pdf']
+        );
+    }
+
     public function insert(): void
     {
         $state = $this->form->getState();

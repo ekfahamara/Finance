@@ -17,18 +17,18 @@
             </h3>
             <div class="flex items-center gap-2">
                 <x-filament::button
+                    color="success"
+                    icon="heroicon-o-arrow-down-tray"
+                    wire:click="unduhBuktiPdf"
+                >
+                    Unduh PDF
+                </x-filament::button>
+                <x-filament::button
                     color="primary"
                     icon="heroicon-o-printer"
                     onclick="window.print()"
                 >
                     Print Sekarang
-                </x-filament::button>
-                <x-filament::button
-                    color="success"
-                    icon="heroicon-o-arrow-right"
-                    wire:click="bukaFrmTransVch"
-                >
-                    Lanjut ke Transfer
                 </x-filament::button>
                 <x-filament::button
                     color="gray"
@@ -92,6 +92,57 @@
                     <div class="flex">
                         <span class="w-36 font-semibold">No. Cek / Bilyet Giro</span>
                         <span class="font-mono">: {{ $data['no_giro_cek'] ?: '-' }}</span>
+                    </div>
+                </div>
+            </div>
+
+            {{-- Info Form Nota Transfer --}}
+            <div class="mb-6 border border-gray-300 print:border-black p-4 rounded-lg print:rounded-none text-xs">
+                <h4 class="font-bold uppercase tracking-wider mb-3">Form Nota Transfer</h4>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="space-y-1.5">
+                        <div class="flex">
+                            <span class="w-36 font-semibold">Jenis Transfer</span>
+                            <span class="font-bold">: {{ $formNotaTransferData['jenis_transfer'] ?? 'TRA' }} {{ ($formNotaTransferData['jenis_transfer'] ?? 'TRA') === 'TRA' ? '(Kawat / Cable)' : '(Surat / Mail)' }}</span>
+                        </div>
+                        <div class="flex">
+                            <span class="w-36 font-semibold">Otorisator</span>
+                            <span>: {{ ($formNotaTransferData['operator_nik'] ?? '') !== '' ? ($formNotaTransferData['operator_nik'].' - '.($formNotaTransferData['operator_nama'] ?? '')) : '-' }}{{ ! empty($formNotaTransferData['operator_jabatan'] ?? '') ? ' ('.$formNotaTransferData['operator_jabatan'].')' : '' }}</span>
+                        </div>
+                        <div class="flex">
+                            <span class="w-36 font-semibold">Originator</span>
+                            <span>: {{ ($formNotaTransferData['originator_nik'] ?? '') !== '' ? ($formNotaTransferData['originator_nik'].' - '.($formNotaTransferData['originator_nama'] ?? '')) : '-' }}{{ ! empty($formNotaTransferData['originator_jabatan'] ?? '') ? ' ('.$formNotaTransferData['originator_jabatan'].')' : '' }}</span>
+                        </div>
+                        <div class="flex">
+                            <span class="w-36 font-semibold">Biaya Bank</span>
+                            <span>: {{ $formNotaTransferData['biaya_bank'] ?? 'BENEFICIARY' }}</span>
+                        </div>
+                        <div class="flex">
+                            <span class="w-36 font-semibold">Berita</span>
+                            <span>: {{ $formNotaTransferData['berita_penerima'] ?? '-' }}</span>
+                        </div>
+                    </div>
+                    <div class="space-y-1.5">
+                        <div class="flex">
+                            <span class="w-36 font-semibold">Rekening A/n</span>
+                            <span>: {{ $formNotaTransferData['rekening_an'] ?? '-' }}</span>
+                        </div>
+                        <div class="flex">
+                            <span class="w-36 font-semibold">Nama Penerima</span>
+                            <span>: {{ $formNotaTransferData['nama_penerima'] ?? '-' }}</span>
+                        </div>
+                        <div class="flex">
+                            <span class="w-36 font-semibold">Alamat Penerima</span>
+                            <span>: {{ $formNotaTransferData['alamat_penerima'] ?? '-' }}</span>
+                        </div>
+                        <div class="flex">
+                            <span class="w-36 font-semibold">No. Rekening</span>
+                            <span class="font-mono">: {{ $formNotaTransferData['no_rekening'] ?? '-' }}</span>
+                        </div>
+                        <div class="flex">
+                            <span class="w-36 font-semibold">Bank Penerima</span>
+                            <span>: {{ $formNotaTransferData['nama_alamat_bank'] ?? '-' }}</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -168,16 +219,16 @@
                     <p class="text-gray-500">NIK: {{ $data['pj_kode'] ?? '130008' }}</p>
                 </div>
                 <div class="border-t border-black pt-2">
-                    <p class="font-semibold">Verifikasi Akuntansi</p>
+                    <p class="font-semibold">Otorisator</p>
                     <div class="h-16"></div>
-                    <p class="font-bold underline">( .................................... )</p>
-                    <p class="text-gray-500">Supervisor Akuntansi</p>
+                    <p class="font-bold underline">{{ ($formNotaTransferData['operator_nama'] ?? '') !== '' ? $formNotaTransferData['operator_nama'] : '( .................................... )' }}</p>
+                    <p class="text-gray-500">NIK: {{ $formNotaTransferData['operator_nik'] ?? '-' }}{{ ! empty($formNotaTransferData['operator_jabatan'] ?? '') ? ' / '.$formNotaTransferData['operator_jabatan'] : '' }}</p>
                 </div>
                 <div class="border-t border-black pt-2">
-                    <p class="font-semibold">Menyetujui</p>
+                    <p class="font-semibold">Originator</p>
                     <div class="h-16"></div>
-                    <p class="font-bold underline">CITRA SARTIKA SARI</p>
-                    <p class="text-gray-500">Manager Perbendaharaan</p>
+                    <p class="font-bold underline">{{ ($formNotaTransferData['originator_nama'] ?? '') !== '' ? $formNotaTransferData['originator_nama'] : '( .................................... )' }}</p>
+                    <p class="text-gray-500">NIK: {{ $formNotaTransferData['originator_nik'] ?? '-' }}</p>
                 </div>
             </div>
         </div>

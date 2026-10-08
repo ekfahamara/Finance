@@ -115,6 +115,36 @@ class PembayaranGajiService
     }
 
     /**
+     * @return array<int, array{nik: string, nama: string, jabatan: string}>
+     */
+    public function getOtorisatorTransferOptions(): array
+    {
+        return $this->tmownerRepo->findOtorisator()
+            ->map(fn ($item) => [
+                'nik' => (string) ($item->i_emp_own1 ?? ''),
+                'nama' => (string) ($item->n_emp_own1 ?? ''),
+                'jabatan' => (string) ($item->e_pos_own1 ?? ''),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array{nik: string, nama: string, jabatan: string}>
+     */
+    public function getOriginatorTransferOptions(): array
+    {
+        return $this->tmownerRepo->findOriginator()
+            ->map(fn ($item) => [
+                'nik' => (string) ($item->i_emp_own2 ?? ''),
+                'nama' => (string) ($item->n_emp_own2 ?? ''),
+                'jabatan' => '',
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * Mengambil daftar bank tujuan.
      * Sesuai Query 31 FD.
      */
