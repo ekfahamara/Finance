@@ -35,6 +35,8 @@ class PembayaranGaji extends Page implements HasForms
 
     protected static ?string $navigationLabel = 'Pembayaran Gaji';
 
+    protected static ?int $navigationSort = 1;
+
     protected static ?string $slug = 'cash-out/pembayaran-gaji';
 
     protected string $view = 'filament.pages.pembayaran-gaji';
