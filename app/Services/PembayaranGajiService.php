@@ -138,7 +138,7 @@ class PembayaranGajiService
             ->map(fn ($item) => [
                 'nik' => (string) ($item->i_emp_own2 ?? ''),
                 'nama' => (string) ($item->n_emp_own2 ?? ''),
-                'jabatan' => '',
+                'jabatan' => (string) ($item->e_pos_own2 ?? ''),
             ])
             ->values()
             ->all();

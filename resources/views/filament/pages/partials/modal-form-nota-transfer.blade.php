@@ -555,7 +555,9 @@
                                 <input
                                     type="text"
                                     readonly
-                                    :value="($formNotaTransferData['operator_nik'] ?? '') !== '' ? ($formNotaTransferData['operator_nik'] . ' - ' . ($formNotaTransferData['operator_nama'] ?? '')) : ''"
+                                    value="{{ ($formNotaTransferData['operator_nik'] ?? '') !== ''
+                                        ? $formNotaTransferData['operator_nik'] . ' - ' . ($formNotaTransferData['operator_nama'] ?? '')
+                                        : '' }}"
                                     placeholder="NIK - Nama Otorisator"
                                     style="
                                         width: 100%;
@@ -690,7 +692,9 @@
                                 <input
                                     type="text"
                                     readonly
-                                    :value="($formNotaTransferData['originator_nik'] ?? '') !== '' ? ($formNotaTransferData['originator_nik'] . ' - ' . ($formNotaTransferData['originator_nama'] ?? '')) : ''"
+                                    value="{{ ($formNotaTransferData['originator_nik'] ?? '') !== ''
+                                        ? $formNotaTransferData['originator_nik'] . ' - ' . ($formNotaTransferData['originator_nama'] ?? '')
+                                        : '' }}"
                                     placeholder="NIK - Nama Originator"
                                     style="
                                         width: 100%;
