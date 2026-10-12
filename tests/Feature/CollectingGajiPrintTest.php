@@ -99,13 +99,11 @@ test('cetak rekap memakai judul FD dan footer tiga kolom', function () {
         '150155',
         'EKY SANDRA Y',
         $service->getOtorisator(),
-        'TEST',
     );
 
     expect($out['judul'])->toStartWith('REKAPITULASI PEMBAYARAN 50A / 50D VIA BANK RAKYAT INDONESIA (KP2) BULAN MARET TAHUN 2025')
         ->and($out['judulLines'])->toHaveCount(4)
-        ->and($out['info'])->toHaveKeys(['disiapkan', 'diverifikasi'])
-        ->and($out['info'])->not->toHaveKey('otorisator')
+        ->and(array_keys($out['info']))->toBe(['bankNama', 'disiapkan', 'diverifikasi'])
         ->and($out['info']['disiapkan'])->toContain('EKY SANDRA Y')
         ->and($out['info']['diverifikasi'])->toContain('LUKMAN FAUJI')
         ->and($out['pdf'])->not->toBeEmpty();
@@ -149,7 +147,6 @@ test('cetak rincian tanpa baris subtotal dan total via bank', function () {
         '150155',
         'EKY SANDRA Y',
         $service->getOtorisator(),
-        'TEST',
     );
 
     $html = view('pdf.collecting-gaji', [

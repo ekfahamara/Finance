@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             TmempsalpaySeeder::class,
             PembayaranGajiSeeder::class,
             CollectingGajiSeeder::class,
+            ThempplSeeder::class,
         ]);
     }
 }

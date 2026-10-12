@@ -1,13 +1,20 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Actions\CollectingGaji;
 
 use App\Services\CollectingGajiService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Str;
 
 final class GenerateCollectingGajiPdfAction
 {
+    public const CACHE_PREFIX = 'collecting_gaji_pdf_';
+
+    public const CACHE_TTL_MINUTES = 30;
+
     public function __construct(
         private readonly CollectingGajiService $service,
     ) {}
@@ -22,7 +29,7 @@ final class GenerateCollectingGajiPdfAction
      * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
      * @param  array<int, array<string, mixed>>  $rekapCostCenter
      * @param  array<int, array{nik: string, nama: string, jabatan: string}>  $daftarOtorisator
-     * @return array{judul: string, judulLines: array<int, string>, info: array<string, string>, rows: array<int, array<string, mixed>>, jenis: string, filename: string, pdf: string}
+     * @return array{judul: string, judulLines: array<int, string>, info: array{bankNama: string, disiapkan: string, diverifikasi: string}, rows: array<int, array<string, mixed>>, jenis: string, filename: string, pdf: string}
      */
     public function handle(
         array $filter,
@@ -33,7 +40,6 @@ final class GenerateCollectingGajiPdfAction
         ?string $originatorNIK,
         ?string $originatorNama,
         array $daftarOtorisator,
-        string $printedBy,
     ): array {
         $eselonNames = $this->service->getEselonNameMap();
 
@@ -78,18 +84,10 @@ final class GenerateCollectingGajiPdfAction
             ->firstWhere('nik', $otorisatorNIK)['jabatan'] ?? '-';
 
         $info = [
-            'judul' => $judul,
-            'periode' => $this->service->namaBulanIndonesia((string) $filter['tanggalProsesGaji']),
-            'tanggal' => $carbon->format('d/m/Y'),
-            'noBukti' => $filter['nomorBukti'] ?? '-',
-            'bank' => ($filter['bankKas'] ?? '-').' - '.$bankNama,
             'bankNama' => $bankNama,
-            'lokasi' => $filter['lokasi'] ?? '-',
             // TTD FD: Disiapkan = Originator, Diverifikasi = Otorisator (tanpa duplikasi).
             'disiapkan' => $originatorNIK.' - '.$originatorNama,
             'diverifikasi' => $otorisatorNIK.' - '.$otorisatorNama.' ('.$otorisatorJabatan.')',
-            'printedBy' => $printedBy,
-            'printedAt' => now('Asia/Jakarta')->format('d/m/Y H:i'),
         ];
 
         $filename = sprintf(
@@ -118,6 +116,60 @@ final class GenerateCollectingGajiPdfAction
             'jenis' => $jenisPrint,
             'filename' => $filename,
             'pdf' => $pdfContent,
+        ];
+    }
+
+    /**
+     * Bangun PDF lalu simpan ke cache dengan token acak.
+     *
+     * Satu-satunya jalur pembuatan preview (dipakai Page modal).
+     * PDF disimpan base64 agar request berikutnya tidak perlu
+     * mengirim filter lewat query string.
+     *
+     * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @param  array<int, array{nik: string, nama: string, jabatan: string}>  $daftarOtorisator
+     * @return array{token: string, previewUrl: string, downloadUrl: string, filename: string, pdf: string}
+     */
+    public function preparePreview(
+        array $filter,
+        array $rekapCostCenter,
+        string $jenisPrint,
+        ?string $otorisatorNIK,
+        ?string $otorisatorNama,
+        ?string $originatorNIK,
+        ?string $originatorNama,
+        array $daftarOtorisator,
+    ): array {
+        $out = $this->handle(
+            $filter,
+            $rekapCostCenter,
+            $jenisPrint,
+            $otorisatorNIK,
+            $otorisatorNama,
+            $originatorNIK,
+            $originatorNama,
+            $daftarOtorisator,
+        );
+
+        $token = (string) Str::uuid();
+
+        cache()->put(self::CACHE_PREFIX.$token, [
+            'pdf' => base64_encode($out['pdf']),
+            'filename' => $out['filename'],
+        ], now()->addMinutes(self::CACHE_TTL_MINUTES));
+
+        return [
+            'token' => $token,
+            /*
+             * Fragment #zoom=page-width hanya dibaca viewer PDF di browser
+             * (tidak dikirim ke server): halaman langsung selebar container
+             * tanpa zoom manual. Download dibiarkan bersih tanpa fragment.
+             */
+            'previewUrl' => route('collecting-gaji.preview-pdf', ['token' => $token]).'#zoom=page-width',
+            'downloadUrl' => route('collecting-gaji.download-pdf', ['token' => $token]),
+            'filename' => $out['filename'],
+            'pdf' => $out['pdf'],
         ];
     }
 }

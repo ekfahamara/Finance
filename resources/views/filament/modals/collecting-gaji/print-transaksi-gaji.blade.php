@@ -1,9 +1,10 @@
-{{-- Pilihan Print --}}
+{{-- Formulir pilihan print. Hasil PDF ditampilkan di modal
+     terpisah (preview-pdf-gaji) yang hampir fullscreen. --}}
 <div class="space-y-4">
 
     <div class="flex items-start gap-2 rounded-lg bg-blue-50 px-4 py-3 text-sm text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
         <x-filament::icon icon="heroicon-o-information-circle" class="mt-0.5 h-4 w-4 shrink-0" />
-        <span>Dokumen PDF akan ditampilkan terlebih dahulu di tab baru untuk preview. Anda dapat meneliti, mencetak, atau mengunduhnya langsung dari tab tersebut.</span>
+        <span>PDF akan ditampilkan di modal preview tersendiri yang besar. Periksa dahulu, lalu tekan Unduh PDF bila sudah sesuai.</span>
     </div>
 
     <div>
@@ -137,8 +138,10 @@
             color="primary"
             icon="heroicon-m-eye"
             wire:click="konfirmasiCetak"
+            wire:loading.attr="disabled"
+            wire:target="konfirmasiCetak"
         >
-            Buka Preview (Tab Baru)
+            Tampilkan Preview
         </x-filament::button>
 
         <x-filament::button

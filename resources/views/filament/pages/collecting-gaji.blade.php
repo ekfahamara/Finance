@@ -323,15 +323,15 @@
                             </td>
 
                             <td class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
-                                {{ number_format(collect($rekapCostCenter)->sum('besar_gaji'), 0, ',', '.') }}
+                                {{ number_format($this->sumRekap('besar_gaji'), 0, ',', '.') }}
                             </td>
 
                             <td class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
-                                {{ number_format(collect($rekapCostCenter)->sum('pihak_lain'), 0, ',', '.') }}
+                                {{ number_format($this->sumRekap('pihak_lain'), 0, ',', '.') }}
                             </td>
 
                             <td class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
-                                {{ number_format(collect($rekapCostCenter)->sum('yang_bersangkutan'), 0, ',', '.') }}
+                                {{ number_format($this->sumRekap('yang_bersangkutan'), 0, ',', '.') }}
                             </td>
                         </tr>
                     </tfoot>
@@ -457,7 +457,7 @@
         @include('filament.modals.collecting-gaji.gaji-non-corporate')
     </x-filament::modal>
 
-    {{-- Modal: Print Transaksi Gaji --}}
+    {{-- Modal: Print Transaksi Gaji (formulir pilihan) --}}
     <x-filament::modal
         id="print-transaksi-gaji"
         width="4xl"
@@ -469,6 +469,54 @@
         </x-slot>
 
         @include('filament.modals.collecting-gaji.print-transaksi-gaji')
+    </x-filament::modal>
+
+    {{-- Modal: Preview PDF (terpisah, hampir fullscreen khusus pratinjau) --}}
+    <x-filament::modal
+        id="preview-pdf-gaji"
+        width="screen"
+        icon="heroicon-o-document-text"
+        icon-color="primary"
+        sticky-footer
+    >
+        <x-slot name="heading">
+            Preview PDF Collecting Gaji
+        </x-slot>
+
+        @include('filament.modals.collecting-gaji.preview-pdf-gaji')
+
+        <x-slot name="footer">
+            <div class="flex flex-wrap justify-end gap-2">
+                @if ($previewUrl)
+                    {{-- Unduh memakai <a> biasa (bukan wire:click) agar browser
+                         yang menangani unduhan file dari route download-pdf. --}}
+                    <a
+                        href="{{ $downloadUrl }}"
+                        class="inline-flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
+                    >
+                        <x-filament::icon icon="heroicon-m-arrow-down-tray" class="h-4 w-4" />
+
+                        Unduh PDF
+                    </a>
+
+                    <x-filament::button
+                        color="gray"
+                        wire:click="kembaliKePilihan"
+                        wire:loading.attr="disabled"
+                        wire:target="kembaliKePilihan"
+                    >
+                        Ganti Pilihan
+                    </x-filament::button>
+                @endif
+
+                <x-filament::button
+                    color="gray"
+                    x-on:click="$dispatch('close-modal', { id: 'preview-pdf-gaji' })"
+                >
+                    Tutup
+                </x-filament::button>
+            </div>
+        </x-slot>
     </x-filament::modal>
 
     @once

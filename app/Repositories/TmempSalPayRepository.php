@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Repositories;
 
 use App\Models\Tmempsalpay;
@@ -13,6 +15,72 @@ class TmempSalPayRepository
     private const CURRENCY_DEFAULT = 'IDR';
 
     private const STATUS_DEFAULT = '-';
+
+    /**
+     * Dropdown No. Bukti Gaji dari data collecting (i_inv_gaji).
+     *
+     * Melengkapi sumber VEMPSALPAY agar tanggal yang datanya sudah
+     * di-collecting tetap bisa difilter walau sumber preview kosong.
+     *
+     * @return array<int, string>
+     */
+    public function findDistinctNoBukti(
+        string $tanggalProsesGaji
+    ): array {
+        return Tmempsalpay::query()
+            ->whereDate('d_proc_gaji', $tanggalProsesGaji)
+            ->whereNotNull('i_inv_gaji')
+            ->where('i_inv_gaji', '<>', '')
+            ->distinct()
+            ->orderBy('i_inv_gaji')
+            ->pluck('i_inv_gaji')
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Dropdown Bank/Kas dari data collecting (c_bank_gaji).
+     *
+     * @return array<int, string>
+     */
+    public function findDistinctBankGaji(
+        string $tanggalProsesGaji
+    ): array {
+        return Tmempsalpay::query()
+            ->whereDate('d_proc_gaji', $tanggalProsesGaji)
+            ->whereNotNull('c_bank_gaji')
+            ->where('c_bank_gaji', '<>', '')
+            ->distinct()
+            ->orderBy('c_bank_gaji')
+            ->pluck('c_bank_gaji')
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Dropdown Lokasi dari data collecting (c_emp_payloc).
+     *
+     * @return array<int, string>
+     */
+    public function findDistinctLokasi(
+        string $tanggalProsesGaji
+    ): array {
+        return Tmempsalpay::query()
+            ->whereDate('d_proc_gaji', $tanggalProsesGaji)
+            ->whereNotNull('c_emp_payloc')
+            ->where('c_emp_payloc', '<>', '')
+            ->distinct()
+            ->orderBy('c_emp_payloc')
+            ->pluck('c_emp_payloc')
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->values()
+            ->all();
+    }
 
     /**
      * Mengambil daftar bukti gaji dari TMEMPSALPAY (fallback jika VEMPSALPAYLIST kosong).
