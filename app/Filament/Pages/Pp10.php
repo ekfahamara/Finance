@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\Tmemppl;
+use App\Models\Tprrmempii;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -51,6 +52,7 @@ class Pp10 extends Page implements HasForms
     {
         $this->form->fill([
             'i_emp' => '',
+            'n_emp' => '',
             'n_emp_pl' => '',
             'i_acct_pl' => '',
             'n_bank_pl' => '',
@@ -59,6 +61,17 @@ class Pp10 extends Page implements HasForms
             'd_start' => null,
             'd_finish' => null,
         ]);
+    }
+
+    public function updatedDataIEmp(?string $value): void
+    {
+        $nik = strtoupper(trim((string) $value));
+
+        $found = $nik !== ''
+            ? Tprrmempii::query()->whereRaw('UPPER(i_emp) = ?', [$nik])->first()
+            : null;
+
+        $this->data['n_emp'] = $found?->n_emp ?? '';
     }
 
     public function form(Schema $schema): Schema
@@ -71,7 +84,13 @@ class Pp10 extends Page implements HasForms
                             TextInput::make('i_emp')
                                 ->label('NIK Karyawan')
                                 ->required()
-                                ->maxLength(6),
+                                ->maxLength(10)
+                                ->live(onBlur: true),
+
+                            TextInput::make('n_emp')
+                                ->label('Nama Karyawan')
+                                ->disabled()
+                                ->maxLength(100),
 
                             TextInput::make('n_emp_pl')
                                 ->label('Nama Penerima')
@@ -96,7 +115,6 @@ class Pp10 extends Page implements HasForms
                                     'TBP' => 'TBP',
                                 ])
                                 ->required()
-                                
                                 ->native(false),
 
                             TextInput::make('v_emp_prdpay')
@@ -133,6 +151,16 @@ class Pp10 extends Page implements HasForms
     public function insert(): void
     {
         $state = $this->form->getState();
+
+        if (blank($this->data['n_emp'] ?? null)) {
+            Notification::make()
+                ->title('Gagal menyimpan')
+                ->body('NIK karyawan tidak terdaftar di TPRRMEMPII.')
+                ->danger()
+                ->send();
+
+            return;
+        }
 
         try {
             Tmemppl::query()->create([
