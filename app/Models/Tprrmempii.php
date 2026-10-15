@@ -19,5 +19,6 @@ class Tprrmempii extends Model
     protected $fillable = [
         'i_emp',
         'n_emp',
+        'c_org_cur',
     ];
 }

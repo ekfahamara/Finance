@@ -21,7 +21,7 @@ class TrorgSeeder extends Seeder
             return;
         }
 
-        Trorg::query()->truncate();
+        Trorg::query()->delete();
 
         $handle = fopen($path, 'r');
         $header = fgetcsv($handle);

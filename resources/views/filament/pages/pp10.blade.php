@@ -34,49 +34,24 @@
     </div>
 
     {{-- Form Input PP10 (TMEMPPL) --}}
-    <form wire:submit.prevent="insert" class="mt-6">
+    <form wire:submit.prevent="ok" class="mt-6">
         {{ $this->form }}
     </form>
 
-    {{-- Action Buttons (Print, Insert, Update, Delete, Cancel, Close) --}}
+    {{-- Grid rincian (Type, Nilai, Tgl Mulai, Tgl Akhir) --}}
+    @include('filament.pages.partials.rincian-pp10')
+
+    {{-- Action Buttons (OK, Cancel, Close) --}}
     <div class="mt-6 flex w-full justify-center">
         <div class="flex flex-wrap items-center justify-center gap-3">
 
             <x-filament::button
-                color="gray"
-                icon="heroicon-o-printer"
-                wire:click="print"
-                type="button"
-            >
-                Print
-            </x-filament::button>
-
-            <x-filament::button
                 color="success"
-                icon="heroicon-o-plus"
-                wire:click="insert"
+                icon="heroicon-o-check"
+                wire:click="ok"
                 type="button"
             >
-                Insert
-            </x-filament::button>
-
-            <x-filament::button
-                color="primary"
-                icon="heroicon-o-pencil-square"
-                wire:click="update"
-                type="button"
-            >
-                Update
-            </x-filament::button>
-
-            <x-filament::button
-                color="danger"
-                icon="heroicon-o-trash"
-                wire:click="delete"
-                type="button"
-                wire:confirm="Yakin ingin menghapus data PP10 ini?"
-            >
-                Delete
+                OK
             </x-filament::button>
 
             <x-filament::button
