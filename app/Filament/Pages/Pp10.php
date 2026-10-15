@@ -15,11 +15,8 @@ use Throwable;
 use UnitEnum;
 
 /**
- * Form polosan PP10 (TMEMPPL).
- *
- * TODO(PP10): proses bisnis (update/delete/print) menyusul setelah
- * definisi proses bisnis dan kebutuhan voucher/cetak ditetapkan.
- *
+ * Form PP10
+ * 
  * @property Schema $form
  */
 class Pp10 extends Page implements HasForms
