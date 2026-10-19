@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Pages\CollectingGaji;
 use App\Filament\Pages\PembayaranGaji;
 use App\Filament\Pages\PlafondAnggaran;
+use App\Filament\Pages\Pp10;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -57,6 +58,7 @@ class AdminPanelProvider extends PanelProvider
                 Dashboard::class,
                 PlafondAnggaran::class,
                 PembayaranGaji::class,
+                Pp10::class,
                 CollectingGaji::class,
             ])
             ->discoverWidgets(in: app_path('Filament/Widgets'), for: 'App\Filament\Widgets')

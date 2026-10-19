@@ -87,11 +87,70 @@ it('inserts cashout transaction and detail items into database', function () {
     expect($cashout->v_inv_payrecpt)->toEqual(47500000.00);
 });
 
-it('opens print modal when print action is triggered', function () {
+it('opens form nota transfer when print action is triggered', function () {
     Livewire::test(PembayaranGaji::class)
         ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
         ->call('print')
+        ->assertSet('showFormNotaTransferModal', true)
+        ->assertSet('showPrintModal', false);
+});
+
+it('shows cash-out voucher after form nota transfer is confirmed', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->call('print')
+        ->set('formNotaTransferData.operator_nik', '130008')
+        ->set('formNotaTransferData.operator_nama', 'BAGIAN PEMBAYARAN GAJI (CASHOUT)')
+        ->set('formNotaTransferData.originator_nik', '130009')
+        ->set('formNotaTransferData.originator_nama', 'ORIGINATOR TEST')
+        ->set('formNotaTransferData.nama_penerima', 'PENERIMA TEST')
+        ->set('formNotaTransferData.no_rekening', '1234567890')
+        ->set('formNotaTransferData.nama_alamat_bank', 'BANK TEST JAKARTA')
+        ->call('konfirmasiFormNotaTransfer')
+        ->assertSet('showFormNotaTransferModal', false)
         ->assertSet('showPrintModal', true);
+});
+
+it('keeps form nota transfer open when required data is missing', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->call('print')
+        ->call('konfirmasiFormNotaTransfer')
+        ->assertSet('showFormNotaTransferModal', true)
+        ->assertSet('showPrintModal', false);
+});
+
+it('generates bukti cash-out pdf with transfer data', function () {
+    $action = app(\App\Actions\PembayaranGaji\GeneratePembayaranGajiPdfAction::class);
+
+    $out = $action->handle(
+        [
+            'tgl_bukti_media' => '2026-05-31',
+            'tgl_proses' => '2026-05-31',
+            'no_bukti_media' => 'BB-2605-00001',
+            'no_bukti_media_prefix' => 'KU0000',
+            'bank_kode' => 'BCA',
+            'uraian_pembayaran' => 'Pembayaran Gaji Test',
+        ],
+        [
+            ['unit_org' => '50H00', 'nama_unit' => 'UNIT TEST', 'via' => 'BCA', 'besar_gaji' => 50000000, 'potongan' => 2500000, 'jumlah_dibayar' => 47500000],
+        ],
+        [
+            'jenis_transfer' => 'TRA',
+            'operator_nik' => '130008',
+            'operator_nama' => 'OPERATOR TEST',
+            'originator_nik' => '130009',
+            'originator_nama' => 'ORIGINATOR TEST',
+            'nama_penerima' => 'PENERIMA TEST',
+            'no_rekening' => '1234567890',
+            'nama_alamat_bank' => 'BANK TEST',
+        ],
+        47500000.0,
+        'TESTUSER'
+    );
+
+    expect($out['pdf'])->not->toBeEmpty();
+    expect($out['filename'])->toContain('Bukti_Gaji_');
 });
 
 it('updates transaction details on update action', function () {

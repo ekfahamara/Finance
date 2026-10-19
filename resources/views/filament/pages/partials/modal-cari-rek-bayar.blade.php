@@ -19,12 +19,22 @@
                     <td class="px-3 py-2 text-center font-semibold">{{ $rek->valuta }}</td>
                     <td class="px-3 py-2">{{ $rek->unit_org }}</td>
                     <td class="px-3 py-2 text-center">
-                        <x-filament::button
-                            size="xs"
-                            wire:click="pilihRekBayar('{{ $rek->nomor_rekening }}', '{{ addslashes($rek->nama_bank) }}', '{{ $rek->kode_bank }}', '{{ $rek->valuta }}')"
-                        >
-                            Pilih
-                        </x-filament::button>
+                        
+                    
+                    <x-filament::button
+                        size="xs"
+                        wire:click="pilihRekBayar(
+                            '{{ addslashes($rek->nomor_rekening) }}',
+                            '{{ addslashes($rek->nama_bank) }}',
+                            '{{ addslashes($rek->kode_bank) }}',
+                            '{{ addslashes($rek->valuta) }}',
+                            '{{ addslashes($rek->kode_jenis_rekening) }}'
+                        )"
+                    >
+                        Pilih
+                    </x-filament::button>
+
+
                     </td>
                 </tr>
             @empty

@@ -26,26 +26,32 @@ class TprrmempiiSeeder extends Seeder
         }
 
         fgetcsv($handle);
-        $rows = [];
 
+        // firstOrCreate: seed sekali, edit manual setelahnya aman dari timpa.
+        // TODO(PP10): jika unit sudah memakai data HR asli, putus kolom
+        // c_org_cur dari seeder ini agar re-seed tidak menambah baris dummy.
         while (($data = fgetcsv($handle)) !== false) {
-            if (count($data) < 2) {
+            if (count($data) < 2 || trim((string) ($data[0] ?? '')) === '') {
                 continue;
             }
 
-            $rows[] = [
-                'i_emp' => $data[0],
-                'n_emp' => $data[1],
-            ];
+            $unit = isset($data[2]) && trim((string) $data[2]) !== ''
+                ? trim((string) $data[2])
+                : null; //38-40 nanti dihapus
 
-            if (count($rows) >= 500) {
-                Tprrmempii::query()->upsert($rows, ['i_emp'], ['n_emp']);
-                $rows = [];
-            }
-        }
+            $emp = Tprrmempii::query()->firstOrCreate(
+                ['i_emp' => trim((string) $data[0])],
+                [
+                    'i_emp' => trim((string) $data[0]),
+                    'n_emp' => trim((string) ($data[1] ?? '')),
+                    'c_org_cur' => $unit, //47 nanti dihapus
+                ]
+            );
 
-        if (! empty($rows)) {
-            Tprrmempii::query()->upsert($rows, ['i_emp'], ['n_emp']);
+            // Isi unit yang masih kosong saja; nilai manual tidak ditimpa.
+            if ($emp->c_org_cur === null && $unit !== null) {
+                $emp->update(['c_org_cur' => $unit]);
+            } //51-54 nanti dihapus
         }
 
         fclose($handle);

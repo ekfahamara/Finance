@@ -112,4 +112,6 @@
     {{-- Modal Print Voucher Kas Keluar --}}
     @include('filament.pages.partials.modal-print-voucher')
 
+    {{-- Modal FormNotaTransfer --}}
+    @include('filament.pages.partials.modal-form-nota-transfer')
 </x-filament-panels::page>

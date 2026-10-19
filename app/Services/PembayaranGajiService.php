@@ -115,6 +115,36 @@ class PembayaranGajiService
     }
 
     /**
+     * @return array<int, array{nik: string, nama: string, jabatan: string}>
+     */
+    public function getOtorisatorTransferOptions(): array
+    {
+        return $this->tmownerRepo->findOtorisator()
+            ->map(fn ($item) => [
+                'nik' => (string) ($item->i_emp_own1 ?? ''),
+                'nama' => (string) ($item->n_emp_own1 ?? ''),
+                'jabatan' => (string) ($item->e_pos_own1 ?? ''),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<int, array{nik: string, nama: string, jabatan: string}>
+     */
+    public function getOriginatorTransferOptions(): array
+    {
+        return $this->tmownerRepo->findOriginator()
+            ->map(fn ($item) => [
+                'nik' => (string) ($item->i_emp_own2 ?? ''),
+                'nama' => (string) ($item->n_emp_own2 ?? ''),
+                'jabatan' => (string) ($item->e_pos_own2 ?? ''),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * Mengambil daftar bank tujuan.
      * Sesuai Query 31 FD.
      */
@@ -126,90 +156,187 @@ class PembayaranGajiService
     /**
      * Memproses penyimpanan transaksi pembayaran gaji (Insert sesuai FD Point 33).
      */
-    public function createPembayaranGaji(array $data, array $rincianGaji, string $username): TmCashout
-    {
-        if (empty($rincianGaji)) {
-            throw new RuntimeException('Rincian gaji belum dimuat atau kosong. Silakan pilih bukti gaji terlebih dahulu.');
+    
+public function createPembayaranGaji(
+    array $data,
+    array $rincianGaji,
+    string $username
+): TmCashout {
+    if (empty($rincianGaji)) {
+        throw new RuntimeException(
+            'Rincian gaji belum dimuat atau kosong. Silakan pilih bukti gaji terlebih dahulu.'
+        );
+    }
+
+    // 1. Validasi field yang memang digunakan kode form saat ini.
+    $requiredFields = [
+        'tgl_proses',
+        'tgl_bukti_media',
+        'no_bukti_media_prefix',
+        'bank_kode',
+        'rek_bayar_no',
+        'rek_bayar_bank_kode',
+        'rek_bayar_jenis_kode',
+        'rek_val',
+        'cara_pembayaran',
+    ];
+
+    foreach ($requiredFields as $field) {
+        if (
+            !isset($data[$field]) ||
+            trim((string) $data[$field]) === ''
+        ) {
+            throw new RuntimeException(
+                "Field {$field} wajib diisi."
+            );
         }
+    }
 
-        return DB::transaction(function () use ($data, $rincianGaji, $username) {
-            $orgId = $data['c_org_id'] ?? 'CO';
-            $tglBukti = $data['tgl_bukti_media'] ?? now()->toDateString();
+    // 2. Validasi rincian dan hitung total pembayaran.
+    $totalJumlah = 0;
 
-            // 1. Lock dan increment sequence di TRPAYMENTSEQ
-            $noBuktiMedia = $this->trpaymentseqRepo->generateNextNoBukti($tglBukti, $orgId);
-            $totalJumlah = collect($rincianGaji)->sum(fn ($row) => (float) ($row['jumlah_dibayar'] ?? ($row['besar_gaji'] - $row['potongan'])));
-
-            // 2. Insert Header ke TMCASHOUT
-            $header = $this->cashoutRepo->create([
-                'c_org_payrecpt' => $data['no_bukti_media_prefix'] ?? 'KU0000',
-                'i_inv_payrecpt' => $noBuktiMedia,
-                'c_inv_payrecpt' => 'MGJ',
-                'd_inv_payrecpt' => $tglBukti,
-                'e_inv_payrecpt' => $data['uraian_pembayaran'] ?? 'Pembayaran Gaji Karyawan',
-                'c_busassc' => $data['pj_kode'] ?? '130008',
-                'i_emp' => '-',
-                'c_jour_stat' => '-',
-                'c_org_jour' => '-',
-                'i_jour' => '-',
-                'i_entry' => $username,
-                'd_entry' => now(),
-                'c_org_id' => $orgId,
-                'c_cy_acct' => $data['rek_val'] ?? 'IDR',
-                'v_inv_payrecpt' => $totalJumlah,
-            ]);
-
-            // 3. Insert Detail ke TMCASHOUTITEM per baris rincian
-            foreach ($rincianGaji as $item) {
-                $nilaiBayar = (float) ($item['jumlah_dibayar'] ?? ($item['besar_gaji'] - $item['potongan']));
-
-                $this->cashoutItemRepo->create([
-                    'c_org_payrecpt' => $data['no_bukti_media_prefix'] ?? 'KU0000',
-                    'i_inv_payrecpt' => $noBuktiMedia,
-                    'c_org_ref' => $item['unit_org'] ?? null,
-                    'i_inv_payrecref' => $item['i_inv_gaji'] ?? null,
-                    'c_org_req' => $item['unit_org'] ?? null,
-                    'c_cost' => $item['c_cost'] ?? null,
-                    'c_inv_pay' => $item['c_emp_payloc'] ?? null,
-                    'i_inv_payckbglc' => $data['nomor_bukti'] ?? null,
-                    'd_inv' => $data['tgl_proses'] ?? null,
-                    'c_pay' => $data['cara_pembayaran'] ?? 'TRF',
-                    'c_bank' => $data['bank_kode'] ?? null,
-                    'i_bank_acct' => $data['rek_bayar_no'] ?? null,
-                    'c_bank_accttype' => '01',
-                    'c_cy_acct' => $data['rek_val'] ?? 'IDR',
-                    'c_pgm' => $data['pon_no'] ?? null,
-                    'c_pgm_sub' => $data['pon_sub'] ?? null,
-                    'c_pgm_ver' => $data['pon_seq'] ?? null,
-                    'c_cy' => 'IDR',
-                    'v_inv' => $nilaiBayar,
-                    'v_cy_conv' => 1.0,
-                    'v_inv_payrecpt' => $nilaiBayar,
-                    'v_idr' => $nilaiBayar,
-                    'c_cost_dbcr' => 'D',
-                    'v_inv_srce' => $nilaiBayar,
-                    'e_inv_precptitm' => $data['uraian_pembayaran'] ?? 'Pembayaran Gaji',
-                    'c_cost_cntl' => '-',
-                    'i_pay_check' => $data['no_giro_cek'] ?? null,
-                    'i_bank_note' => $data['nomor_bukti'] ?? null,
-                    'd_bank_note' => $data['tgl_proses'] ?? null,
-                ]);
-            }
-
-            // 4. Update status di TMEMPSALPAY
-            if (! empty($data['tgl_proses']) && ! empty($data['bank_kode'])) {
-                $this->tmempsalpayRepo->updateStatusBayar(
-                    $data['tgl_proses'],
-                    $data['bank_kode'],
-                    $data['no_bukti_media_prefix'] ?? 'KU0000',
-                    $noBuktiMedia,
-                    $tglBukti
+    foreach ($rincianGaji as $index => $item) {
+        if (isset($item['jumlah_dibayar'])) {
+            $nilaiBayar = $item['jumlah_dibayar'];
+        } else {
+            if (
+                !isset($item['besar_gaji'], $item['potongan']) ||
+                !is_numeric($item['besar_gaji']) ||
+                !is_numeric($item['potongan'])
+            ) {
+                throw new RuntimeException(
+                    'Data nominal gaji tidak valid pada rincian ke-'
+                    . ($index + 1)
                 );
             }
 
-            return $header;
-        });
+            $nilaiBayar =
+                (float) $item['besar_gaji']
+                - (float) $item['potongan'];
+        }
+
+        if (!is_numeric($nilaiBayar) || (float) $nilaiBayar < 0) {
+            throw new RuntimeException(
+                'Nominal pembayaran tidak valid pada rincian ke-'
+                . ($index + 1)
+            );
+        }
+
+        $totalJumlah += (float) $nilaiBayar;
     }
+
+    return DB::transaction(function () use (
+        $data,
+        $rincianGaji,
+        $username,
+        $totalJumlah
+    ) {
+        $orgId = $data['c_org_id'] ?? 'CO';
+        $tglBukti = $data['tgl_bukti_media'];
+        $orgPayrecpt = $data['no_bukti_media_prefix'];
+
+        // 3. Generate nomor bukti melalui TRPAYMENTSEQ.
+        $noBuktiMedia = $this->trpaymentseqRepo
+            ->generateNextNoBukti($tglBukti, $orgId);
+
+        // 4. Insert header TMCASHOUT.
+        $header = $this->cashoutRepo->create([
+            'c_org_payrecpt' => $orgPayrecpt,
+            'i_inv_payrecpt' => $noBuktiMedia,
+            'c_inv_payrecpt' => 'MGJ',
+            'd_inv_payrecpt' => $tglBukti,
+            'e_inv_payrecpt' => $data['uraian_pembayaran']
+                ?? 'Pembayaran Gaji Karyawan',
+            'c_busassc' => $data['pj_kode'] ?? '130008',
+            'i_emp' => '-',
+            'c_jour_stat' => '-',
+            'c_org_jour' => '-',
+            'i_jour' => '-',
+            'i_entry' => $username,
+            'd_entry' => now(),
+            'c_org_id' => $orgId,
+            'c_cy_acct' => $data['rek_val'],
+            'v_inv_payrecpt' => $totalJumlah,
+        ]);
+
+        // 5. Insert detail TMCASHOUTITEM.
+        foreach ($rincianGaji as $item) {
+            $nilaiBayar = (float) (
+                $item['jumlah_dibayar']
+                ?? (
+                    (float) ($item['besar_gaji'] ?? 0)
+                    - (float) ($item['potongan'] ?? 0)
+                )
+            );
+
+            $this->cashoutItemRepo->create([
+                'c_org_payrecpt' => $orgPayrecpt,
+                'i_inv_payrecpt' => $noBuktiMedia,
+                'c_org_ref' => $item['unit_org'] ?? null,
+                'i_inv_payrecref' => $item['i_inv_gaji'] ?? null,
+                'c_org_req' => $item['unit_org'] ?? null,
+                'c_cost' => $item['c_cost'] ?? null,
+                'c_inv_pay' => $item['c_emp_payloc'] ?? null,
+
+                'i_inv_payckbglc' => $data['nomor_bukti'] ?? null,
+                'd_inv' => $data['tgl_proses'] ?? null,
+
+                'c_pay' => $data['cara_pembayaran'],
+                'c_bank' => $data['rek_bayar_bank_kode'] ?? null,
+                'i_bank_acct' => $data['rek_bayar_no'],
+
+                // Dipertahankan sesuai kode awal.
+                // Jangan diganti sebelum nama field form dikonfirmasi.
+                'c_bank_accttype' => $data['rek_bayar_jenis_kode'] ?? null,
+
+                'c_cy_acct' => $data['rek_val'],
+                'c_pgm' => $data['pon_no'] ?? null,
+                'c_pgm_sub' => $data['pon_sub'] ?? null,
+                'c_pgm_ver' => $data['pon_seq'] ?? null,
+
+                'c_cy' => 'IDR',
+                'v_inv' => $nilaiBayar,
+                'v_cy_conv' => 1.0,
+                'v_inv_payrecpt' => $nilaiBayar,
+                'v_idr' => $nilaiBayar,
+                'c_cost_dbcr' => 'D',
+                'v_inv_srce' => $nilaiBayar,
+
+                'e_inv_precptitm' => $data['uraian_pembayaran']
+                    ?? 'Pembayaran Gaji',
+                'c_cost_cntl' => '-',
+                'i_pay_check' => $data['no_giro_cek'] ?? null,
+                'i_bank_note' => $data['nomor_bukti'] ?? null,
+                'd_bank_note' => $data['tgl_proses'] ?? null,
+            ]);
+        }
+    
+        
+        // 6. Update status TMEMPSALPAY.
+        if (
+            !empty($data['tgl_proses']) &&
+            !empty($data['bank_kode'])
+        ) {
+            $updated = $this->tmempsalpayRepo->updateStatusBayar(
+                $data['tgl_proses'],
+                $data['bank_kode'],
+                $orgPayrecpt,
+                $noBuktiMedia,
+                $tglBukti,
+                $rincianGaji
+            );
+
+            if ($updated === 0) {
+                throw new RuntimeException(
+                    'Tidak ada data gaji yang diperbarui. Transaksi dibatalkan.'
+                );
+            }
+        }
+
+        return $header;
+    });
+}
+
 
     /**
      * Memperbarui transaksi pembayaran gaji yang sudah tersimpan (Update sesuai FD Point 34).
