@@ -15,22 +15,22 @@ class Themppl extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'D_PROC_GAJI',
-        'I_EMP',
-        'I_EMP_REF',
-        'I_BANK_ACCT',
-        'N_EMP_PL',
-        'N_BANK',
-        'A_BANK',
-        'V_EMP_PRDPAY',
-        'C_ORG_CUR',
-        'C_SAL_PAYSTAT',
-        'C_ORG_PAYRECPT',
-        'I_INV_PAYRECPT',
+        'd_proc_gaji',
+        'i_emp',
+        'i_emp_ref',
+        'i_bank_acct',
+        'n_emp_pl',
+        'n_bank',
+        'a_bank',
+        'v_emp_prdpay',
+        'c_org_cur',
+        'c_sal_paystat',
+        'c_org_payrecpt',
+        'i_inv_payrecpt',
     ];
 
     protected $casts = [
-        'D_PROC_GAJI' => 'date',
-        'V_EMP_PRDPAY' => 'decimal:2',
+        'd_proc_gaji' => 'date',
+        'v_emp_prdpay' => 'decimal:2',
     ];
 }

@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Tmempsalpay;
 use App\Models\VempSalPay;
 use App\Repositories\ThempSalRefRepository;
+use App\Repositories\TmempplRepository;
 use App\Repositories\TmempSalPayRepository;
 use App\Repositories\TmownerRepository;
 use App\Repositories\TrchartacctRepository;
@@ -27,6 +28,7 @@ final class CollectingGajiService
     public function __construct(
         private readonly VempSalPayRepository $repo,
         private readonly TmempSalPayRepository $tmemSalPayRepo,
+        private readonly TmempplRepository $tmempplRepo,
         private readonly VempSalPayEmpRepository $vempSalPayEmpRepo,
         private readonly ThempSalRefRepository $thempSalRefRepo,
         private readonly TmownerRepository $tmOwnerRepo,
@@ -852,5 +854,42 @@ final class CollectingGajiService
             '',
             trim($value)
         );
+    }
+
+    /**
+     * Daftar potongan karyawan untuk popup Data Potongan Karyawan.
+     *
+     * Sumber: TMEMPPL join TPRRMEMPII, disaring per tipe dan periode
+     * aktif pada tanggal proses gaji. NIK dan nomor rekening dikembalikan
+     * sebagai string (trim) agar nol di depan tidak hilang.
+     *
+     * @return array<int, array{
+     *     nik: string,
+     *     nama: string,
+     *     org: string,
+     *     nama_penerima: string,
+     *     no_rekening: string,
+     *     bank: string,
+     *     nilai_potongan: float
+     * }>
+     */
+    public function getDataPotonganKaryawan(
+        string $tipePotongan,
+        string $tanggalProsesGaji
+    ): array {
+        return $this->tmempplRepo->findPotonganByType(
+            strtoupper(trim($tipePotongan)),
+            $tanggalProsesGaji
+        )->map(
+            fn ($row) => [
+                'nik' => trim((string) ($row->nik ?? '')),
+                'nama' => trim((string) ($row->nama ?? '')),
+                'org' => trim((string) ($row->org ?? '')),
+                'nama_penerima' => trim((string) ($row->nama_penerima ?? '')),
+                'no_rekening' => trim((string) ($row->no_rekening ?? '')),
+                'bank' => trim((string) ($row->bank ?? '')),
+                'nilai_potongan' => (float) ($row->nilai_potongan ?? 0),
+            ]
+        )->all();
     }
 }

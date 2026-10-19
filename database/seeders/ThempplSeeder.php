@@ -10,7 +10,7 @@ class ThempplSeeder extends Seeder
 {
     /**
      * Import data dari themppl.csv bila tersedia.
-     * Format: D_PROC_GAJI;I_EMP;I_EMP_REF;I_BANK_ACCT;N_EMP_PL;N_BANK;A_BANK;V_EMP_PRDPAY;C_ORG_CUR;C_SAL_PAYSTAT;C_ORG_PAYRECPT;I_INV_PAYRECPT
+     * Format: d_proc_gaji;i_emp;i_emp_ref;i_bank_acct;n_emp_pl;n_bank;a_bank;v_emp_prdpay;c_org_cur;c_sal_paystat;c_org_payrecpt;i_inv_payrecpt
      * Mendukung delimiter koma (,) maupun semicolon (;) dan angka format Indonesia (15.750.000,00).
      */
     public function run(): void
@@ -52,18 +52,18 @@ class ThempplSeeder extends Seeder
             }
 
             $rows[] = [
-                'D_PROC_GAJI' => trim($data[0] ?? '') !== '' ? Carbon::parse(trim($data[0]))->toDateString() : null,
-                'I_EMP' => trim($data[1] ?? '') !== '' ? trim($data[1]) : null,
-                'I_EMP_REF' => trim($data[2] ?? '') !== '' ? trim($data[2]) : null,
-                'I_BANK_ACCT' => trim($data[3] ?? '') !== '' ? trim($data[3]) : null,
-                'N_EMP_PL' => trim($data[4] ?? '') !== '' ? trim($data[4]) : null,
-                'N_BANK' => trim($data[5] ?? '') !== '' ? trim($data[5]) : null,
-                'A_BANK' => trim($data[6] ?? '') !== '' ? trim($data[6]) : null,
-                'V_EMP_PRDPAY' => self::parseIdNumber($data[7] ?? null),
-                'C_ORG_CUR' => trim($data[8] ?? '') !== '' ? trim($data[8]) : null,
-                'C_SAL_PAYSTAT' => trim($data[9] ?? '') !== '' ? trim($data[9]) : null,
-                'C_ORG_PAYRECPT' => trim($data[10] ?? '') !== '' ? trim($data[10]) : null,
-                'I_INV_PAYRECPT' => trim($data[11] ?? '') !== '' ? trim($data[11]) : null,
+                'd_proc_gaji' => trim($data[0] ?? '') !== '' ? Carbon::parse(trim($data[0]))->toDateString() : null,
+                'i_emp' => trim($data[1] ?? '') !== '' ? trim($data[1]) : null,
+                'i_emp_ref' => trim($data[2] ?? '') !== '' ? trim($data[2]) : null,
+                'i_bank_acct' => trim($data[3] ?? '') !== '' ? trim($data[3]) : null,
+                'n_emp_pl' => trim($data[4] ?? '') !== '' ? trim($data[4]) : null,
+                'n_bank' => trim($data[5] ?? '') !== '' ? trim($data[5]) : null,
+                'a_bank' => trim($data[6] ?? '') !== '' ? trim($data[6]) : null,
+                'v_emp_prdpay' => self::parseIdNumber($data[7] ?? null),
+                'c_org_cur' => trim($data[8] ?? '') !== '' ? trim($data[8]) : null,
+                'c_sal_paystat' => trim($data[9] ?? '') !== '' ? trim($data[9]) : null,
+                'c_org_payrecpt' => trim($data[10] ?? '') !== '' ? trim($data[10]) : null,
+                'i_inv_payrecpt' => trim($data[11] ?? '') !== '' ? trim($data[11]) : null,
             ];
 
             if (count($rows) >= 500) {

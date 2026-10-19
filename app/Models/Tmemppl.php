@@ -16,6 +16,7 @@ class Tmemppl extends Model
 
     protected $fillable = [
         'i_emp',
+        'c_org_cur',
         'n_emp_pl',
         'i_acct_pl',
         'n_bank_pl',

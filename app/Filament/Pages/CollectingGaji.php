@@ -35,6 +35,8 @@ class CollectingGaji extends Page
 
     private const MODAL_DAFTAR_BUKTI = 'daftar-bukti-gaji';
 
+    private const MODAL_POTONGAN = 'data-potongan-karyawan';
+
     private const EVENT_FORM_RESET = 'form-direset';
 
     private ?CollectingGajiService $service = null;
@@ -193,6 +195,37 @@ class CollectingGaji extends Page
      * sudah tersedia di TMEMPSALPAY.
      */
     public bool $dataSudahAda = false;
+
+    /*
+    |--------------------------------------------------------------------------
+    | Data Potongan Karyawan (popup via tombol Show, sumber: TMEMPPL)
+    |--------------------------------------------------------------------------
+    |
+    | NIK dan nomor rekening disimpan sebagai string agar nol di depan
+    | tidak hilang.
+    |
+    */
+
+    public string $tipePotongan = 'GAJI';
+
+    /**
+     * @var array<int, array{
+     *     nik: string,
+     *     nama: string,
+     *     org: string,
+     *     nama_penerima: string,
+     *     no_rekening: string,
+     *     bank: string,
+     *     nilai_potongan: float
+     * }>
+     */
+    public array $daftarPotongan = [];
+
+    /**
+     * Token agar state Alpine di modal selalu diinisialisasi ulang
+     * dengan data dummy segar setiap popup dibuka.
+     */
+    public int $potonganKey = 0;
 
     /*
     |--------------------------------------------------------------------------
@@ -465,6 +498,84 @@ class CollectingGaji extends Page
         }
 
         $this->refreshRekap();
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tombol Show: refresh rekap + buka popup potongan karyawan.
+    |--------------------------------------------------------------------------
+    |
+    | Dipakai HANYA oleh tombol Show di blade. Alur insert()/delete()
+    | tetap memanggil showRekapCostCenter() agar popup potongan
+    | tidak ikut muncul saat insert/delete.
+    |
+    */
+
+    public function tampilPotonganKaryawan(): void
+    {
+        $error = $this->getService()->validateTanggalTerisi($this->tanggalProsesGaji);
+
+        if ($error !== null) {
+            $this->notifyGuard($error);
+
+            return;
+        }
+
+        $this->refreshRekap();
+        $this->bukaPotonganKaryawan();
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Popup Data Potongan Karyawan (sumber: TMEMPPL, bukan dummy)
+    |--------------------------------------------------------------------------
+    */
+
+    public function bukaPotonganKaryawan(): void
+    {
+        $this->tipePotongan = 'GAJI';
+        $this->muatUlangPotongan();
+
+        $this->dispatch('open-modal', id: self::MODAL_POTONGAN);
+    }
+
+    /**
+     * Dropdown Tipe Potongan di dalam popup bersifat live: setiap ganti
+     * tipe, baris dimuat ulang dari TMEMPPL. Hapusan tombol minus ikut
+     * ter-reset karena sumber kebenaran kembali ke database.
+     */
+    public function updatedTipePotongan(): void
+    {
+        $this->muatUlangPotongan();
+    }
+
+    private function muatUlangPotongan(): void
+    {
+        if (blank($this->tanggalProsesGaji)) {
+            $this->daftarPotongan = [];
+            $this->potonganKey++;
+
+            return;
+        }
+
+        $this->daftarPotongan = $this->getService()->getDataPotonganKaryawan(
+            $this->tipePotongan,
+            (string) $this->tanggalProsesGaji
+        );
+        $this->potonganKey++;
+    }
+
+    /**
+     * Handler sementara tombol OK: hanya notifikasi, tanpa penyimpanan
+     * ke THEMPPL maupun daftar gaji.
+     */
+    public function okPotonganKaryawan(int $jumlah = 0): void
+    {
+        Notification::make()
+            ->info()
+            ->title('Data potongan siap diproses (simulasi)')
+            ->body("{$jumlah} baris tipe {$this->tipePotongan}. Belum disimpan ke database.")
+            ->send();
     }
 
     /*
