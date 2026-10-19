@@ -170,10 +170,13 @@ public function createPembayaranGaji(
 
     // 1. Validasi field yang memang digunakan kode form saat ini.
     $requiredFields = [
+        'tgl_proses',
         'tgl_bukti_media',
         'no_bukti_media_prefix',
         'bank_kode',
         'rek_bayar_no',
+        'rek_bayar_bank_kode',
+        'rek_bayar_jenis_kode',
         'rek_val',
         'cara_pembayaran',
     ];
@@ -279,12 +282,12 @@ public function createPembayaranGaji(
                 'd_inv' => $data['tgl_proses'] ?? null,
 
                 'c_pay' => $data['cara_pembayaran'],
-                'c_bank' => $data['bank_kode'],
+                'c_bank' => $data['rek_bayar_bank_kode'] ?? null,
                 'i_bank_acct' => $data['rek_bayar_no'],
 
                 // Dipertahankan sesuai kode awal.
                 // Jangan diganti sebelum nama field form dikonfirmasi.
-                'c_bank_accttype' => '01',
+                'c_bank_accttype' => $data['rek_bayar_jenis_kode'] ?? null,
 
                 'c_cy_acct' => $data['rek_val'],
                 'c_pgm' => $data['pon_no'] ?? null,
@@ -307,24 +310,33 @@ public function createPembayaranGaji(
                 'd_bank_note' => $data['tgl_proses'] ?? null,
             ]);
         }
-
+    
+        
         // 6. Update status TMEMPSALPAY.
         if (
             !empty($data['tgl_proses']) &&
             !empty($data['bank_kode'])
         ) {
-            $this->tmempsalpayRepo->updateStatusBayar(
+            $updated = $this->tmempsalpayRepo->updateStatusBayar(
                 $data['tgl_proses'],
                 $data['bank_kode'],
                 $orgPayrecpt,
                 $noBuktiMedia,
-                $tglBukti
+                $tglBukti,
+                $rincianGaji
             );
+
+            if ($updated === 0) {
+                throw new RuntimeException(
+                    'Tidak ada data gaji yang diperbarui. Transaksi dibatalkan.'
+                );
+            }
         }
 
         return $header;
     });
 }
+
 
     /**
      * Memperbarui transaksi pembayaran gaji yang sudah tersimpan (Update sesuai FD Point 34).

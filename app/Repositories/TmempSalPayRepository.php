@@ -70,8 +70,8 @@ class TmempSalPayRepository
             ->selectRaw('COALESCE(b.n_org, a.c_org_cur) as nama_unit')
             ->selectRaw('a.c_bank_gaji as via')
             ->selectRaw('SUM(a.v_emp_tunjgaji) as besar_gaji')
-            ->selectRaw('SUM(a.v_emp_potgaji) as potongan')
-            ->selectRaw('SUM(COALESCE(a.v_emp_gaji, a.v_emp_tunjgaji - a.v_emp_potgaji)) as jumlah_dibayar')
+            ->selectRaw('SUM(a.v_emp_potgaji) as potongan')           
+            ->selectRaw('SUM(a.v_emp_tunjgaji - a.v_emp_potgaji) as jumlah_dibayar')
             ->selectRaw('a.i_inv_gaji')
             ->selectRaw('a.c_cost')
             ->selectRaw('a.c_emp_payloc')
@@ -86,23 +86,80 @@ class TmempSalPayRepository
     /**
      * Update status pembayaran di TMEMPSALPAY setelah transaksi kas keluar dibuat.
      */
-    public function updateStatusBayar(
-        string $tglProses,
-        string $bankKode,
-        string $orgPayrecpt,
-        string $noBuktiMedia,
-        string $tglBukti,
-    ): int {
-        return Tmempsalpay::query()
+    
+
+public function updateStatusBayar(
+    string $tglProses,
+    string $bankKode,
+    string $orgPayrecpt,
+    string $noBuktiMedia,
+    string $tglBukti,
+    array $rincianGaji
+): int {
+    $totalUpdated = 0;
+    $totalExpected = 0;
+
+    foreach ($rincianGaji as $item) {
+        if (
+            empty($item['unit_org']) ||
+            empty($item['i_inv_gaji']) ||
+            !array_key_exists('c_cost', $item) ||
+            !array_key_exists('c_emp_payloc', $item)
+        ) {
+            throw new \RuntimeException(
+                'Identitas rincian gaji tidak lengkap. Transaksi dibatalkan.'
+            );
+        }
+
+        $query = Tmempsalpay::query()
             ->whereDate('d_proc_gaji', $tglProses)
-            ->where('c_bank_gaji', 'like', $bankKode.'%')
-            ->update([
-                'c_sal_paystat' => 'TRN',
-                'c_org_payrecpt' => $orgPayrecpt,
-                'i_inv_payrecpt' => $noBuktiMedia,
-                'd_inv_payrecpt' => $tglBukti,
-            ]);
+            ->where('c_bank_gaji', $bankKode)
+            ->where('c_org_cur', $item['unit_org'])
+            ->where('i_inv_gaji', $item['i_inv_gaji']);
+
+        if ($item['c_cost'] === null) {
+            $query->whereNull('c_cost');
+        } else {
+            $query->where('c_cost', $item['c_cost']);
+        }
+
+        if ($item['c_emp_payloc'] === null) {
+            $query->whereNull('c_emp_payloc');
+        } else {
+            $query->where('c_emp_payloc', $item['c_emp_payloc']);
+        }
+
+        // Hanya gaji yang belum ditautkan ke bukti pembayaran.
+        $query->where('c_sal_paystat', '-')
+            ->where('c_org_payrecpt', '-')
+            ->where('i_inv_payrecpt', '-');
+
+        $expected = (clone $query)->count();
+        $updated = $query->update([
+            'c_sal_paystat' => 'TRN',
+            'c_org_payrecpt' => $orgPayrecpt,
+            'i_inv_payrecpt' => $noBuktiMedia,
+            'd_inv_payrecpt' => $tglBukti,
+        ]);
+
+        if ($updated !== $expected) {
+            throw new \RuntimeException(
+                "Jumlah baris gaji yang diperbarui tidak sesuai untuk unit {$item['unit_org']}."
+            );
+        }
+
+        $totalExpected += $expected;
+        $totalUpdated += $updated;
     }
+
+    if ($totalExpected === 0 || $totalUpdated !== $totalExpected) {
+        throw new \RuntimeException(
+            'Tidak ada data gaji yang diperbarui secara konsisten. Transaksi dibatalkan.'
+        );
+    }
+
+    return $totalUpdated;
+}
 
     /**
      * Rollback status pembayaran di TMEMPSALPAY ketika transaksi kas keluar dihapus.

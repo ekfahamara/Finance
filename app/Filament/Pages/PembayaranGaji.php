@@ -185,16 +185,27 @@ class PembayaranGaji extends Page implements HasForms
         Notification::make()->title('Project PON terpilih')->success()->send();
     }
 
-    public function pilihRekBayar(string $nomorRek, string $namaBank, string $kodeBank, string $valuta): void
-    {
-        $this->data['rek_bayar_no'] = $nomorRek;
-        $this->data['rek_bayar_nama'] = $namaBank;
-        $this->data['rek_val'] = $valuta;
-        $this->data['bank_tujuan'] = $namaBank;
+    public function pilihRekBayar(
+    string $nomorRek,
+    string $namaBank,
+    string $kodeBank,
+    string $valuta,
+    string $kodeJenisRekening
+): void {
+    $this->data['rek_bayar_no'] = $nomorRek;
+    $this->data['rek_bayar_nama'] = $namaBank;
+    $this->data['rek_bayar_bank_kode'] = $kodeBank;
+    $this->data['rek_bayar_jenis_kode'] = $kodeJenisRekening;
+    $this->data['rek_val'] = $valuta;
+    $this->data['bank_tujuan'] = $namaBank;
 
-        $this->unmountAction();
-        Notification::make()->title('Rekening sumber terpilih')->success()->send();
-    }
+    $this->unmountAction();
+
+    Notification::make()
+        ->title('Rekening sumber terpilih')
+        ->success()
+        ->send();
+}
 
     public function pilihGiro(string $noGiro): void
     {
@@ -617,6 +628,14 @@ class PembayaranGaji extends Page implements HasForms
     {
         $state = $this->form->getState();
         $payload = array_merge($this->data ?? [], $state);
+        // logger debug
+        
+        //logger()->debug('Validasi rekening pembayaran gaji', [
+            //'bank_gaji' => $payload['bank_kode'] ?? null,
+           // 'rekening_sumber' => $payload['rek_bayar_no'] ?? null,
+            //'bank_sumber' => $payload['rek_bayar_bank_kode'] ?? null,
+           // 'jenis_rekening' => $payload['rek_bayar_jenis_kode'] ?? null,
+        //]);
 
         if (empty($this->rincianGaji)) {
             Notification::make()
