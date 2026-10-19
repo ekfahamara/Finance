@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services;
 
 use App\Models\Tmempsalpay;
 use App\Models\VempSalPay;
 use App\Repositories\ThempSalRefRepository;
+use App\Repositories\TmempplRepository;
 use App\Repositories\TmempSalPayRepository;
 use App\Repositories\TmownerRepository;
 use App\Repositories\TrchartacctRepository;
@@ -25,6 +28,7 @@ final class CollectingGajiService
     public function __construct(
         private readonly VempSalPayRepository $repo,
         private readonly TmempSalPayRepository $tmemSalPayRepo,
+        private readonly TmempplRepository $tmempplRepo,
         private readonly VempSalPayEmpRepository $vempSalPayEmpRepo,
         private readonly ThempSalRefRepository $thempSalRefRepo,
         private readonly TmownerRepository $tmOwnerRepo,
@@ -33,9 +37,12 @@ final class CollectingGajiService
     ) {}
 
     /**
-     * Opsi dropdown filter. Satu-satunya sumber adalah VEMPSALPAY
-     * (diisi manual); tanggal tanpa baris VEMPSALPAY menghasilkan
-     * opsi kosong — tanpa fallback ke VEMPSALPAYEMP.
+     * Opsi dropdown filter: gabungan VEMPSALPAY (sumber preview,
+     * diisi manual) dan TMEMPSALPAY (data yang sudah di-collecting).
+     *
+     * Tanggal yang datanya sudah di-collecting tetapi sumber preview
+     * kosong tetap bisa difilter — tanpa fallback ke VEMPSALPAYEMP.
+     * Tanggal tanpa baris di kedua sumber menghasilkan opsi kosong.
      *
      * @return array{
      *     noBukti: array<int, string>,
@@ -46,15 +53,25 @@ final class CollectingGajiService
     public function getDropdownOptions(
         string $tanggalProsesGaji
     ): array {
-        return [
-            'noBukti' => $this->repo
-                ->findDistinctNoBukti($tanggalProsesGaji),
+        $noBukti = self::mergeDistinct(
+            $this->repo->findDistinctNoBukti($tanggalProsesGaji),
+            $this->tmemSalPayRepo->findDistinctNoBukti($tanggalProsesGaji),
+        );
 
-            'bankKas' => collect(
-                $this->repo->findDistinctBankGaji(
-                    $tanggalProsesGaji
-                )
-            )
+        $bankKas = self::mergeDistinct(
+            $this->repo->findDistinctBankGaji($tanggalProsesGaji),
+            $this->tmemSalPayRepo->findDistinctBankGaji($tanggalProsesGaji),
+        );
+
+        $lokasi = self::mergeDistinct(
+            $this->repo->findDistinctLokasi($tanggalProsesGaji),
+            $this->tmemSalPayRepo->findDistinctLokasi($tanggalProsesGaji),
+        );
+
+        return [
+            'noBukti' => $noBukti,
+
+            'bankKas' => collect($bankKas)
                 ->mapWithKeys(
                     fn ($value) => [
                         $value => self::BANK_LABELS[$value] ?? $value,
@@ -62,11 +79,7 @@ final class CollectingGajiService
                 )
                 ->all(),
 
-            'lokasi' => collect(
-                $this->repo->findDistinctLokasi(
-                    $tanggalProsesGaji
-                )
-            )
+            'lokasi' => collect($lokasi)
                 ->mapWithKeys(
                     fn ($value) => [
                         $value => $value,
@@ -74,6 +87,25 @@ final class CollectingGajiService
                 )
                 ->all(),
         ];
+    }
+
+    /**
+     * Gabung dua daftar distinct: buang duplikat, urutkan.
+     *
+     * @param  array<int, string>  $a
+     * @param  array<int, string>  $b
+     * @return array<int, string>
+     */
+    private static function mergeDistinct(array $a, array $b): array
+    {
+        return collect($a)
+            ->concat($b)
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
     }
 
     /**
@@ -517,10 +549,12 @@ final class CollectingGajiService
         return $bankNames[$bankKas ?? ''] ?? ($bankKas ?? '-');
     }
 
-    public function namaBulanIndonesia(
-        string $tanggal
-    ): string {
-        $bulanIndonesia = [
+    /**
+     * @return array<int, string>
+     */
+    private static function daftarBulanIndonesia(): array
+    {
+        return [
             1 => 'Januari',
             2 => 'Februari',
             3 => 'Maret',
@@ -534,12 +568,22 @@ final class CollectingGajiService
             11 => 'November',
             12 => 'Desember',
         ];
+    }
 
+    public function namaBulanIndonesia(
+        string $tanggal
+    ): string {
         $carbon = Carbon::parse($tanggal);
 
-        return $bulanIndonesia[(int) $carbon->format('n')]
+        return $this->bulanIndonesia((int) $carbon->format('n'))
             .' '
             .$carbon->format('Y');
+    }
+
+    public function bulanIndonesia(
+        int $bulan
+    ): string {
+        return self::daftarBulanIndonesia()[$bulan] ?? '-';
     }
 
     /**
@@ -629,5 +673,223 @@ final class CollectingGajiService
         }
 
         return $rows;
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Guard Validasi (dipakai Page sebelum eksekusi aksi)
+    |--------------------------------------------------------------------------
+    |
+    | Mengembalikan null bila aksi boleh jalan, atau array berisi
+    | judul + isi notifikasi bila aksi harus ditolak. Page hanya
+    | menampilkan hasilnya — seluruh keputusan ada di sini.
+    |
+    */
+
+    /**
+     * Guard tanggal wajib terisi (dipakai Show / Pilih Bukti / Print).
+     *
+     * @return array{title: string, body: ?string}|null
+     */
+    public function validateTanggalTerisi(
+        ?string $tanggalProsesGaji,
+    ): ?array {
+        if (blank($tanggalProsesGaji)) {
+            return [
+                'title' => 'Tanggal Proses Gaji harus dipilih terlebih dahulu.',
+                'body' => null,
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @return array{title: string, body: ?string}|null
+     */
+    public function validateInsert(
+        bool $dataLoaded,
+        array $rekapCostCenter,
+        bool $dataSudahAda,
+    ): ?array {
+        if (! $dataLoaded) {
+            return [
+                'title' => 'Pilih Tanggal Proses Gaji terlebih dahulu sebelum Insert.',
+                'body' => null,
+            ];
+        }
+
+        if ($rekapCostCenter === []) {
+            return [
+                'title' => 'Tidak ada data rekap untuk filter saat ini sehingga tidak ada yang di-insert.',
+                'body' => null,
+            ];
+        }
+
+        if ($dataSudahAda) {
+            return [
+                'title' => 'Data untuk filter ini sudah ada di TMEMPSALPAY.',
+                'body' => 'Gunakan Update untuk data yang sudah ada.',
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<int, string>  $orgGaji
+     * @return array{title: string, body: ?string}|null
+     */
+    public function validateUpdate(
+        bool $dataLoaded,
+        bool $dataSudahAda,
+        ?string $orgCurTujuan,
+        array $orgGaji,
+    ): ?array {
+        if (! $dataLoaded || ! $dataSudahAda) {
+            return [
+                'title' => 'Update hanya untuk data yang sudah ada di TMEMPSALPAY.',
+                'body' => 'Pilih Tanggal Proses Gaji dahulu.',
+            ];
+        }
+
+        if (blank($orgCurTujuan)) {
+            return [
+                'title' => 'Organisasi tujuan untuk Update belum tersedia.',
+                'body' => null,
+            ];
+        }
+
+        if ($orgGaji === []) {
+            return [
+                'title' => 'Daftar organisasi/eselon untuk Update belum tersedia.',
+                'body' => null,
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{title: string, body: ?string}|null
+     */
+    public function validateDelete(
+        bool $dataLoaded,
+        bool $dataSudahAda,
+    ): ?array {
+        if (! $dataLoaded || ! $dataSudahAda) {
+            return [
+                'title' => 'Delete hanya untuk data yang sudah ada di TMEMPSALPAY.',
+                'body' => 'Pilih Tanggal Proses Gaji dahulu.',
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @return array{title: string, body: ?string}|null
+     */
+    public function validatePrint(
+        ?string $otorisatorNIK,
+        ?string $originatorNIK,
+        bool $dataLoaded,
+        array $rekapCostCenter,
+    ): ?array {
+        if (
+            blank($otorisatorNIK)
+            || blank($originatorNIK)
+        ) {
+            return [
+                'title' => 'Pilih Otorisator dan Originator terlebih dahulu.',
+                'body' => 'Double click baris yang dimaksud.',
+            ];
+        }
+
+        if (! $dataLoaded || $rekapCostCenter === []) {
+            return [
+                'title' => 'Pilih Tanggal Proses Gaji terlebih dahulu untuk memuat rekap.',
+                'body' => null,
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Validasi ketikan manual tanggal: hanya YYYY-MM-DD kalender
+     * valid yang diteruskan ke query.
+     */
+    public static function isTanggalProsesValid(string $value): bool
+    {
+        if (! preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m)) {
+            return false;
+        }
+
+        return checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
+    }
+
+    /**
+     * Sanitasi ketikan No. Bukti Gaji: hanya angka, huruf, dan
+     * slash (/); upper-case; maksimal 14 karakter.
+     *
+     * Contoh: 25/03/BG/00001
+     */
+    public static function sanitizeNoBuktiGaji(string $value): string
+    {
+        $clean = preg_replace('/[^0-9A-Za-z\/]/', '', $value);
+
+        return substr(strtoupper((string) $clean), 0, 14);
+    }
+
+    /**
+     * Lepas kutip pembungkus ('...' / "...") dari nilai tempelan.
+     */
+    public static function stripKutipanBukti(string $value): string
+    {
+        return (string) preg_replace(
+            '/^[\'"]+|[\'"]+$/',
+            '',
+            trim($value)
+        );
+    }
+
+    /**
+     * Daftar potongan karyawan untuk popup Data Potongan Karyawan.
+     *
+     * Sumber: TMEMPPL join TPRRMEMPII, disaring per tipe dan periode
+     * aktif pada tanggal proses gaji. NIK dan nomor rekening dikembalikan
+     * sebagai string (trim) agar nol di depan tidak hilang.
+     *
+     * @return array<int, array{
+     *     nik: string,
+     *     nama: string,
+     *     org: string,
+     *     nama_penerima: string,
+     *     no_rekening: string,
+     *     bank: string,
+     *     nilai_potongan: float
+     * }>
+     */
+    public function getDataPotonganKaryawan(
+        string $tipePotongan,
+        string $tanggalProsesGaji
+    ): array {
+        return $this->tmempplRepo->findPotonganByType(
+            strtoupper(trim($tipePotongan)),
+            $tanggalProsesGaji
+        )->map(
+            fn ($row) => [
+                'nik' => trim((string) ($row->nik ?? '')),
+                'nama' => trim((string) ($row->nama ?? '')),
+                'org' => trim((string) ($row->org ?? '')),
+                'nama_penerima' => trim((string) ($row->nama_penerima ?? '')),
+                'no_rekening' => trim((string) ($row->no_rekening ?? '')),
+                'bank' => trim((string) ($row->bank ?? '')),
+                'nilai_potongan' => (float) ($row->nilai_potongan ?? 0),
+            ]
+        )->all();
     }
 }

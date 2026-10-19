@@ -8,91 +8,75 @@
                         Tanggal Proses Gaji <span class="text-red-500">*</span>
                     </label>
 
-                    <div
-                        wire:ignore
-                        x-data="{
-                            picker: null,
-                            lastValid: @js($tanggalProsesGaji),
-
-                            async init() {
-                                await this.waitForFlatpickr();
-
-                                this.picker = flatpickr(this.$refs.dateInput, {
-                                    dateFormat: 'Y-m-d',
-                                    altInput: true,
-                                    altFormat: 'd/m/Y',
-                                    allowInput: true,
-                                    clickOpens: true,
-                                    defaultDate: @js($tanggalProsesGaji),
-
-                                    onChange: (selectedDates, dateStr) => {
-                                        this.lastValid = dateStr;
-                                        this.$refs.dateInput.value = dateStr;
-
-                                        this.$wire.set(
-                                            'tanggalProsesGaji',
-                                            dateStr
-                                        );
-                                    },
-
-                                    onClose: (selectedDates) => {
-                                        if (selectedDates.length === 0) {
-                                            this.picker.setDate(this.lastValid, false);
-                                        }
-                                    },
-                                });
-                            },
-
-                            waitForFlatpickr() {
-                                return new Promise((resolve) => {
-                                    if (window.flatpickr) {
-                                        resolve();
-                                        return;
+                    <div wire:ignore x-data="{
+                        picker: null,
+                        lastValid: @js($tanggalProsesGaji),
+                    
+                        async init() {
+                            await this.waitForFlatpickr();
+                    
+                            this.picker = flatpickr(this.$refs.dateInput, {
+                                dateFormat: 'Y-m-d',
+                                altInput: true,
+                                altFormat: 'd/m/Y',
+                                allowInput: true,
+                                clickOpens: true,
+                                defaultDate: @js($tanggalProsesGaji),
+                    
+                                onChange: (selectedDates, dateStr) => {
+                                    this.lastValid = dateStr;
+                                    this.$refs.dateInput.value = dateStr;
+                    
+                                    this.$wire.set(
+                                        'tanggalProsesGaji',
+                                        dateStr
+                                    );
+                                },
+                    
+                                onClose: (selectedDates) => {
+                                    if (selectedDates.length === 0) {
+                                        this.picker.setDate(this.lastValid, false);
                                     }
-
-                                    const check = setInterval(() => {
-                                        if (window.flatpickr) {
-                                            clearInterval(check);
-                                            resolve();
-                                        }
-                                    }, 50);
-                                });
-                            },
-                        }"
+                                },
+                            });
+                        },
+                    
+                        waitForFlatpickr() {
+                            return new Promise((resolve) => {
+                                if (window.flatpickr) {
+                                    resolve();
+                                    return;
+                                }
+                    
+                                const check = setInterval(() => {
+                                    if (window.flatpickr) {
+                                        clearInterval(check);
+                                        resolve();
+                                    }
+                                }, 50);
+                            });
+                        },
+                    }"
                         x-on:form-direset.window="picker && picker.clear(); lastValid = null"
-                        x-on:tanggal-ditolak.window="picker && picker.setDate(lastValid, false)"
-                    >
+                        x-on:tanggal-ditolak.window="picker && picker.setDate(lastValid, false)">
                         <x-filament::input.wrapper>
-                            <x-filament::input
-                                type="text"
-                                wire:model.live="tanggalProsesGaji"
-                                x-ref="dateInput"
-                                placeholder="dd/mm/yyyy"
-                                class="h-10 cursor-pointer"
-                            />
+                            <x-filament::input type="text" wire:model.live="tanggalProsesGaji" x-ref="dateInput"
+                                placeholder="dd/mm/yyyy" class="h-10 cursor-pointer" />
                         </x-filament::input.wrapper>
                     </div>
                 </div>
 
                 {{-- 2. No. Bukti Gaji (searchable, realtime) --}}
                 <div>
-                    <label
-                        class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
-                        for="noBuktiGajiInput"
-                    >
+                    <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
+                        for="noBuktiGajiInput">
                         No. Bukti Gaji
                     </label>
 
                     <x-filament::input.wrapper>
-                        <x-filament::input
-                            id="noBuktiGajiInput"
-                            type="text"
-                            placeholder="Ketik untuk filter... (YY/MM/BG/xxxxx)"
-                            list="noBuktiGajiList"
-                            autocomplete="off"
-                            wire:model.live.debounce.500ms="noBuktiGaji"
-                            class="h-10"
-                        />
+                        <x-filament::input id="noBuktiGajiInput" type="text"
+                            placeholder="Ketik untuk filter... (YY/MM/BG/xxxxx)" list="noBuktiGajiList"
+                            autocomplete="off" wire:model.live.debounce.500ms="noBuktiGaji" class="h-10" />
                     </x-filament::input.wrapper>
 
                     <datalist id="noBuktiGajiList">
@@ -109,18 +93,11 @@
                     </label>
 
                     <x-filament::input.wrapper>
-                        <x-filament::input.select
-                            x-ref="bankKasSelect"
-                            wire:model.live="bankKas"
-                            class="h-10"
-                        >
+                        <x-filament::input.select x-ref="bankKasSelect" wire:model.live="bankKas" class="h-10">
                             <option value="">-- Pilih Bank/Kas --</option>
 
                             @foreach ($bankKasOptions as $value => $label)
-                                <option
-                                    value="{{ $value }}"
-                                    @selected($bankKas === $value)
-                                >
+                                <option value="{{ $value }}" @selected($bankKas === $value)>
                                     {{ $label }}
                                 </option>
                             @endforeach
@@ -135,18 +112,11 @@
                     </label>
 
                     <x-filament::input.wrapper>
-                        <x-filament::input.select
-                            x-ref="lokasiSelect"
-                            wire:model.live="lokasi"
-                            class="h-10"
-                        >
+                        <x-filament::input.select x-ref="lokasiSelect" wire:model.live="lokasi" class="h-10">
                             <option value="">-- Pilih Lokasi --</option>
 
                             @foreach ($lokasiOptions as $value => $label)
-                                <option
-                                    value="{{ $value }}"
-                                    @selected($lokasi === $value)
-                                >
+                                <option value="{{ $value }}" @selected($lokasi === $value)>
                                     {{ $label }}
                                 </option>
                             @endforeach
@@ -161,16 +131,9 @@
                     </label>
 
                     <div class="flex h-10 gap-2">
-                        <button
-                            type="button"
-                            wire:click="pilihNoBukti"
-                            title="Pilih dari Daftar Bukti Gaji"
-                            class="flex h-10 flex-1 items-center justify-center rounded-lg border border-gray-300 text-gray-500 transition hover:bg-gray-50 hover:text-primary-600 dark:border-white/10 dark:text-gray-400 dark:hover:bg-white/5"
-                        >
-                            <x-filament::icon
-                                icon="heroicon-o-ellipsis-horizontal"
-                                class="h-4 w-4"
-                            />
+                        <button type="button" wire:click="pilihNoBukti" title="Pilih dari Daftar Bukti Gaji"
+                            class="flex h-10 flex-1 items-center justify-center rounded-lg border border-gray-300 text-gray-500 transition hover:bg-gray-50 hover:text-primary-600 dark:border-white/10 dark:text-gray-400 dark:hover:bg-white/5">
+                            <x-filament::icon icon="heroicon-o-ellipsis-horizontal" class="h-4 w-4" />
                         </button>
                     </div>
                 </div>
@@ -183,16 +146,13 @@
                 atau Lokasi berubah. Klik Show untuk memuat ulang secara manual.
             </p>
 
-            <div class="mt-3 flex w-full items-center justify-between gap-4 rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 dark:border-white/10 dark:bg-white/5">
+            <div
+                class="mt-3 flex w-full items-center justify-between gap-4 rounded-lg border border-gray-300 bg-gray-100 px-4 py-3 dark:border-white/10 dark:bg-white/5">
                 <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Tampilkan Rekap Gaji per Cost Center
+                    Tampilan Data Potongan Karyawan
                 </span>
 
-                <x-filament::button
-                    color="primary"
-                    wire:click="showRekapCostCenter"
-                    class="shrink-0"
-                >
+                <x-filament::button color="primary" wire:click="tampilPotonganKaryawan" class="shrink-0">
                     Show
                 </x-filament::button>
             </div>
@@ -201,16 +161,14 @@
 
     {{-- 8, 9, 10. Tabel Rekap Cost Center --}}
     <div class="mt-6 rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
-        <div class="flex flex-col gap-1 border-b border-gray-200 px-6 py-4 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <div
+            class="flex flex-col gap-1 border-b border-gray-200 px-6 py-4 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <h3 class="text-base font-semibold text-gray-950 dark:text-white">
                 Daftar Rekap Gaji Cost Center
             </h3>
 
             <div class="flex items-center gap-2">
-                <span
-                    wire:loading
-                    class="text-xs text-gray-500 dark:text-gray-400"
-                >
+                <span wire:loading class="text-xs text-gray-500 dark:text-gray-400">
                     Memuat data...
                 </span>
 
@@ -226,31 +184,38 @@
                 {{-- HEADER --}}
                 <thead>
                     <tr>
-                        <th class="sticky top-0 z-20 w-14 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-center text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                        <th
+                            class="sticky top-0 z-20 w-14 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-center text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
                             No
                         </th>
 
-                        <th class="sticky top-0 z-20 w-14 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-center text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                        <th
+                            class="sticky top-0 z-20 w-14 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-center text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
                             Ri
                         </th>
 
-                        <th class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-left text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                        <th
+                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-left text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
                             Kode dan Nama Cost Center
                         </th>
 
-                        <th class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-left text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                        <th
+                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-left text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
                             Lok.
                         </th>
 
-                        <th class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-right text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                        <th
+                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-right text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
                             Besar Gaji
                         </th>
 
-                        <th class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-right text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                        <th
+                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-right text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
                             Pihak Lain
                         </th>
 
-                        <th class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-right text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                        <th
+                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-right text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
                             Yang Bersangkutan
                         </th>
                     </tr>
@@ -265,16 +230,10 @@
                             </td>
 
                             <td class="px-3 py-3 text-center">
-                                <button
-                                    type="button"
-                                    wire:click="lihatDaftarKaryawan({{ $index }})"
+                                <button type="button" wire:click="lihatDaftarKaryawan({{ $index }})"
                                     class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 transition hover:bg-gray-100 hover:text-primary-600 dark:text-gray-400 dark:hover:bg-white/10"
-                                    title="Lihat Rincian"
-                                >
-                                    <x-filament::icon
-                                        icon="heroicon-o-ellipsis-horizontal"
-                                        class="h-4 w-4"
-                                    />
+                                    title="Lihat Rincian">
+                                    <x-filament::icon icon="heroicon-o-ellipsis-horizontal" class="h-4 w-4" />
                                 </button>
                             </td>
 
@@ -301,11 +260,8 @@
                     @empty
                         <tr>
                             <td colspan="7" class="px-3 py-10">
-                                <x-filament::empty-state
-                                    icon="heroicon-o-document-text"
-                                    heading="Belum Ada Data"
-                                    description="Pilih Tanggal Proses Gaji untuk menampilkan rekap Cost Center. Saring lebih lanjut dengan No. Bukti Gaji, Bank/Kas, atau Lokasi."
-                                />
+                                <x-filament::empty-state icon="heroicon-o-document-text" heading="Belum Ada Data"
+                                    description="Pilih Tanggal Proses Gaji untuk menampilkan rekap Cost Center. Saring lebih lanjut dengan No. Bukti Gaji, Bank/Kas, atau Lokasi." />
                             </td>
                         </tr>
                     @endforelse
@@ -315,23 +271,24 @@
                 @if (count($rekapCostCenter) > 0)
                     <tfoot>
                         <tr class="border-t border-gray-200 bg-gray-200 dark:border-white/10 dark:bg-white/20">
-                            <td
-                                colspan="4"
-                                class="px-3 py-3 text-right text-sm font-semibold text-gray-950 dark:text-white"
-                            >
+                            <td colspan="4"
+                                class="px-3 py-3 text-right text-sm font-semibold text-gray-950 dark:text-white">
                                 TOTAL
                             </td>
 
-                            <td class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
-                                {{ number_format(collect($rekapCostCenter)->sum('besar_gaji'), 0, ',', '.') }}
+                            <td
+                                class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
+                                {{ number_format($this->sumRekap('besar_gaji'), 0, ',', '.') }}
                             </td>
 
-                            <td class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
-                                {{ number_format(collect($rekapCostCenter)->sum('pihak_lain'), 0, ',', '.') }}
+                            <td
+                                class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
+                                {{ number_format($this->sumRekap('pihak_lain'), 0, ',', '.') }}
                             </td>
 
-                            <td class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
-                                {{ number_format(collect($rekapCostCenter)->sum('yang_bersangkutan'), 0, ',', '.') }}
+                            <td
+                                class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
+                                {{ number_format($this->sumRekap('yang_bersangkutan'), 0, ',', '.') }}
                             </td>
                         </tr>
                     </tfoot>
@@ -342,84 +299,45 @@
 
     {{-- Jumlah Gaji Non-Corporate --}}
     <div class="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
-        <x-filament::button
-            color="info"
-            icon="heroicon-m-building-office-2"
-            wire:click="jumlahGajiNonCorporate"
-            class="justify-center"
-        >
+        <x-filament::button color="info" icon="heroicon-m-building-office-2" wire:click="jumlahGajiNonCorporate"
+            class="justify-center">
             Jumlah Gaji Non Corporate
         </x-filament::button>
     </div>
 
     {{-- 13-18. Tombol Aksi --}}
     <div class="mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
-        <x-filament::button
-            color="primary"
-            icon="heroicon-m-printer"
-            wire:click="print"
-            class="justify-center"
-        >
+        <x-filament::button color="primary" icon="heroicon-m-printer" wire:click="print" class="justify-center">
             Print
         </x-filament::button>
 
-        <x-filament::button
-            color="success"
-            icon="heroicon-m-plus"
-            wire:click="insert"
-            :disabled="! $dataLoaded || $dataSudahAda"
-            class="justify-center"
-        >
+        <x-filament::button color="success" icon="heroicon-m-plus" wire:click="insert" :disabled="!$dataLoaded || $dataSudahAda"
+            class="justify-center">
             Insert
         </x-filament::button>
 
-        <x-filament::button
-            color="warning"
-            icon="heroicon-m-pencil-square"
-            wire:click="update"
-            :disabled="! $dataLoaded || ! $dataSudahAda"
-            class="justify-center"
-        >
+        <x-filament::button color="warning" icon="heroicon-m-pencil-square" wire:click="update" :disabled="!$dataLoaded || !$dataSudahAda"
+            class="justify-center">
             Update
         </x-filament::button>
 
-        <x-filament::button
-            color="danger"
-            icon="heroicon-m-trash"
-            wire:click="delete"
+        <x-filament::button color="danger" icon="heroicon-m-trash" wire:click="delete"
             wire:confirm="Yakin ingin menghapus data collecting gaji ini dari TMEMPSALPAY? Aksi ini tidak bisa dibatalkan."
-            :disabled="! $dataLoaded || ! $dataSudahAda"
-            class="justify-center"
-        >
+            :disabled="!$dataLoaded || !$dataSudahAda" class="justify-center">
             Delete
         </x-filament::button>
 
-        <x-filament::button
-            color="gray"
-            icon="heroicon-m-x-circle"
-            wire:click="cancel"
-            class="justify-center"
-        >
+        <x-filament::button color="gray" icon="heroicon-m-x-circle" wire:click="cancel" class="justify-center">
             Cancel
         </x-filament::button>
 
-        <x-filament::button
-            color="gray"
-            icon="heroicon-m-x-mark"
-            wire:click="close"
-            class="justify-center"
-        >
+        <x-filament::button color="gray" icon="heroicon-m-x-mark" wire:click="close" class="justify-center">
             Close
         </x-filament::button>
     </div>
 
     {{-- Modal: Daftar Bukti Gaji --}}
-    <x-filament::modal
-        id="daftar-bukti-gaji"
-        width="3xl"
-        icon="heroicon-o-banknotes"
-        icon-color="primary"
-    >
+    <x-filament::modal id="daftar-bukti-gaji" width="3xl" icon="heroicon-o-banknotes" icon-color="primary">
         <x-slot name="heading">
             Daftar Bukti Gaji Bulan {{ $tanggalProsesGaji ? $this->namaBulanIndonesia($tanggalProsesGaji) : '' }}
         </x-slot>
@@ -428,12 +346,7 @@
     </x-filament::modal>
 
     {{-- Modal: Daftar Gaji Karyawan (Rincian) --}}
-    <x-filament::modal
-        id="daftar-gaji-karyawan"
-        width="5xl"
-        icon="heroicon-o-user"
-        icon-color="primary"
-    >
+    <x-filament::modal id="daftar-gaji-karyawan" width="5xl" icon="heroicon-o-user" icon-color="primary">
         <x-slot name="heading">
             Daftar Gaji Karyawan {{ $costCenterAktif ?? '' }} – {{ $namaDivisiAktif ?? '' }}
         </x-slot>
@@ -446,10 +359,7 @@
     </x-filament::modal>
 
     {{-- Modal: Jumlah Gaji Non Corporate --}}
-    <x-filament::modal
-        id="gaji-non-corporate"
-        width="4xl"
-    >
+    <x-filament::modal id="gaji-non-corporate" width="4xl">
         <x-slot name="heading">
             Jumlah Gaji Non Corporate
         </x-slot>
@@ -457,13 +367,8 @@
         @include('filament.modals.collecting-gaji.gaji-non-corporate')
     </x-filament::modal>
 
-    {{-- Modal: Print Transaksi Gaji --}}
-    <x-filament::modal
-        id="print-transaksi-gaji"
-        width="4xl"
-        icon="heroicon-o-printer"
-        icon-color="primary"
-    >
+    {{-- Modal: Print Transaksi Gaji (formulir pilihan) --}}
+    <x-filament::modal id="print-transaksi-gaji" width="4xl" icon="heroicon-o-printer" icon-color="primary">
         <x-slot name="heading">
             Print Transaksi Gaji
         </x-slot>
@@ -471,15 +376,56 @@
         @include('filament.modals.collecting-gaji.print-transaksi-gaji')
     </x-filament::modal>
 
-    @once
-        <link
-            rel="stylesheet"
-            href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css"
-        >
+    {{-- Modal: Preview PDF (terpisah, hampir fullscreen khusus pratinjau) --}}
+    <x-filament::modal id="preview-pdf-gaji" width="screen" icon="heroicon-o-document-text" icon-color="primary"
+        sticky-footer>
+        <x-slot name="heading">
+            Preview PDF Collecting Gaji
+        </x-slot>
 
-        <script
-            src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js"
-            defer
-        ></script>
+        @include('filament.modals.collecting-gaji.preview-pdf-gaji')
+
+        <x-slot name="footer">
+            <div class="flex flex-wrap justify-end gap-2">
+                @if ($previewUrl)
+                    {{-- Unduh memakai <a> biasa (bukan wire:click) agar browser
+                         yang menangani unduhan file dari route download-pdf. --}}
+                    <a href="{{ $downloadUrl }}"
+                        class="inline-flex items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
+                        <x-filament::icon icon="heroicon-m-arrow-down-tray" class="h-4 w-4" />
+
+                        Unduh PDF
+                    </a>
+
+                    <x-filament::button color="gray" wire:click="kembaliKePilihan" wire:loading.attr="disabled"
+                        wire:target="kembaliKePilihan">
+                        Ganti Pilihan
+                    </x-filament::button>
+                @endif
+
+                <x-filament::button color="gray" x-on:click="$dispatch('close-modal', { id: 'preview-pdf-gaji' })">
+                    Tutup
+                </x-filament::button>
+            </div>
+        </x-slot>
+    </x-filament::modal>
+
+    {{-- Modal: Data Potongan Karyawan --}}
+    <x-filament::modal id="data-potongan-karyawan" width="5xl" icon="heroicon-o-banknotes" icon-color="primary">
+        <x-slot name="heading">
+            Data Potongan Karyawan
+        </x-slot>
+
+        <x-slot name="description">
+            Daftar potongan karyawan berdasarkan tipe potongan yang dipilih
+        </x-slot>
+
+        @include('filament.modals.collecting-gaji.data-potongan-karyawan')
+    </x-filament::modal>
+
+    @once
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.css">
+
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/flatpickr/4.6.13/flatpickr.min.js" defer></script>
     @endonce
 </x-filament-panels::page>

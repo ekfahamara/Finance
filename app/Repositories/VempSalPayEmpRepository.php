@@ -49,7 +49,7 @@ class VempSalPayEmpRepository
             )
             ->selectRaw('a.i_emp AS nik')
             ->selectRaw('b.n_emp AS nama')
-            ->selectRaw('a.c_org_asal AS unit_org')
+            ->selectRaw('a.c_org_cur AS unit_org')
             ->selectRaw('a.c_bank_gaji AS via')
             ->selectRaw('a.c_emp_payloc AS lokasi')
             ->selectRaw(
@@ -87,7 +87,7 @@ class VempSalPayEmpRepository
             ->groupBy(
                 'a.i_emp',
                 'b.n_emp',
-                'a.c_org_asal',
+                'a.c_org_cur',
                 'a.c_bank_gaji',
                 'a.c_emp_payloc'
             );

@@ -1,8 +1,10 @@
 <?php
 
+use App\Actions\CollectingGaji\GenerateCollectingGajiPdfAction;
 use App\Filament\Pages\CollectingGaji;
 use App\Models\Tmempsalpay;
 use App\Models\User;
+use App\Services\CollectingGajiService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
@@ -194,8 +196,87 @@ test('print opens modal and populates otorisator and originator', function () {
         ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
         ->assertSet('otorisatorNIK', '140300')
         ->assertSet('originatorNIK', '150155')
+        ->assertSet('previewUrl', null);
+});
+
+test('konfirmasiCetak membuka modal preview terpisah dan menutup form', function () {
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-03-21')
+        ->set('noBuktiGaji', '25/03/BG/00001')
+        ->set('bankKas', 'BBD')
+        ->set('lokasi', 'KP2')
+        ->call('showRekapCostCenter')
+        ->call('print')
+        ->call('pilihOtorisator', '140300', 'LUKMAN FAUJI')
+        ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
         ->call('konfirmasiCetak')
-        ->assertDispatched('close-modal', id: 'print-transaksi-gaji');
+        ->assertDispatched('close-modal', id: 'print-transaksi-gaji')
+        ->assertDispatched('open-modal', id: 'preview-pdf-gaji')
+        ->assertSet('previewToken', fn ($token) => filled($token))
+        ->assertSet('previewUrl', fn ($url) => str_contains((string) $url, 'collecting-gaji/preview-pdf') && str_contains((string) $url, '#zoom=page-width'))
+        ->assertSet('downloadUrl', fn ($url) => str_contains((string) $url, 'collecting-gaji/download-pdf'))
+        ->assertSet('previewFilename', fn ($name) => str_ends_with((string) $name, '.pdf'));
+});
+
+test('tutupPreview menutup modal preview dan membersihkan state', function () {
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-03-21')
+        ->set('noBuktiGaji', '25/03/BG/00001')
+        ->set('bankKas', 'BBD')
+        ->set('lokasi', 'KP2')
+        ->call('showRekapCostCenter')
+        ->call('print')
+        ->call('pilihOtorisator', '140300', 'LUKMAN FAUJI')
+        ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
+        ->call('konfirmasiCetak')
+        ->assertSet('previewUrl', fn ($url) => filled($url))
+        ->call('tutupPreview')
+        ->assertDispatched('close-modal', id: 'preview-pdf-gaji')
+        ->assertSet('previewToken', null)
+        ->assertSet('previewUrl', null)
+        ->assertSet('downloadUrl', null)
+        ->assertSet('previewFilename', null);
+});
+
+test('kembaliKePilihan menutup preview dan membuka kembali form', function () {
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-03-21')
+        ->set('noBuktiGaji', '25/03/BG/00001')
+        ->set('bankKas', 'BBD')
+        ->set('lokasi', 'KP2')
+        ->call('showRekapCostCenter')
+        ->call('print')
+        ->call('pilihOtorisator', '140300', 'LUKMAN FAUJI')
+        ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
+        ->call('konfirmasiCetak')
+        ->call('kembaliKePilihan')
+        ->assertDispatched('close-modal', id: 'preview-pdf-gaji')
+        ->assertDispatched('open-modal', id: 'print-transaksi-gaji')
+        ->assertSet('previewUrl', null)
+        ->assertSet('otorisatorNIK', '140300')
+        ->assertSet('originatorNIK', '150155');
+});
+
+test('perubahan filter menghapus preview basi', function () {
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-03-21')
+        ->set('noBuktiGaji', '25/03/BG/00001')
+        ->set('bankKas', 'BBD')
+        ->set('lokasi', 'KP2')
+        ->call('showRekapCostCenter')
+        ->call('print')
+        ->call('pilihOtorisator', '140300', 'LUKMAN FAUJI')
+        ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
+        ->call('konfirmasiCetak')
+        ->assertSet('previewUrl', fn ($url) => filled($url))
+        ->set('bankKas', 'BRI')
+        ->assertSet('previewUrl', null)
+        ->assertSet('previewToken', null)
+        ->set('lokasi', 'KP1')
+        ->assertSet('previewUrl', null)
+        ->call('cancel')
+        ->assertSet('previewUrl', null)
+        ->assertSet('downloadUrl', null);
 });
 
 test('typing an invalid date is rejected and reverts to last valid date', function () {
@@ -240,11 +321,51 @@ test('rekap is empty for dates without vempsalpay rows (no vempsalpayemp fallbac
 });
 
 test('dropdown options are empty for dates without vempsalpay', function () {
+    Tmempsalpay::query()
+        ->whereDate('d_proc_gaji', '2025-03-24')
+        ->delete();
+
     Livewire::test(CollectingGaji::class)
         ->set('tanggalProsesGaji', '2025-03-24')
         ->assertSet('noBuktiOptions', [])
         ->assertSet('bankKasOptions', [])
         ->assertSet('lokasiOptions', []);
+});
+
+test('tanggal tanpa data di kedua sumber memunculkan peringatan', function () {
+    Tmempsalpay::query()
+        ->whereDate('d_proc_gaji', '2025-03-24')
+        ->delete();
+
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-03-24')
+        ->assertNotified('Tidak ada data gaji untuk tanggal ini.');
+});
+
+test('dropdown menggabungkan vempsalpay dan tmempsalpay', function () {
+    Tmempsalpay::query()
+        ->whereDate('d_proc_gaji', '2025-04-21')
+        ->delete();
+
+    Tmempsalpay::query()->create([
+        'd_proc_gaji' => '2025-04-21',
+        'c_org_cur' => 'CF6300',
+        'i_inv_gaji' => '25/04/BG/00001',
+        'c_bank_gaji' => 'KAS',
+        'c_emp_payloc' => 'KP1',
+        'c_cost' => '50D',
+        'c_cy' => 'IDR',
+        'v_emp_tunjgaji' => 1000000,
+        'v_emp_potgaji' => 100000,
+        'v_emp_gaji' => 900000,
+        'c_org_id' => 'CO',
+    ]);
+
+    Livewire::test(CollectingGaji::class)
+        ->set('tanggalProsesGaji', '2025-04-21')
+        ->assertSet('noBuktiOptions', fn ($options) => in_array('25/04/BG/00001', $options, true))
+        ->assertSet('bankKasOptions', fn ($options) => isset($options['KAS']))
+        ->assertSet('lokasiOptions', fn ($options) => isset($options['KP1']));
 });
 
 test('insert on date without vempsalpay rows is refused', function () {
@@ -285,4 +406,48 @@ test('insert on date without any source is refused with clear message', function
     expect(Tmempsalpay::query()
         ->whereDate('d_proc_gaji', '2025-01-01')
         ->count())->toBe(0);
+});
+
+test('preview pdf route menyajikan pdf bertoken dan menolak tanpa token', function () {
+    Tmempsalpay::query()
+        ->whereDate('d_proc_gaji', '2025-03-21')
+        ->delete();
+
+    $service = app(CollectingGajiService::class);
+
+    $rekap = $service->getRekapCostCenter(
+        tanggalProsesGaji: '2025-03-21',
+        bankKas: 'BRI',
+        lokasi: 'KP2',
+        nomorBukti: '25/03/BG/00001',
+    );
+
+    $preview = app(GenerateCollectingGajiPdfAction::class)->preparePreview(
+        [
+            'tanggalProsesGaji' => '2025-03-21',
+            'bankKas' => 'BRI',
+            'lokasi' => 'KP2',
+            'nomorBukti' => '25/03/BG/00001',
+        ],
+        $rekap['rows'],
+        'rekap',
+        '140300',
+        'LUKMAN FAUJI',
+        '150155',
+        'EKY SANDRA Y',
+        $service->getOtorisator(),
+    );
+
+    $token = $preview['token'];
+
+    $response = $this->get(route('collecting-gaji.preview-pdf', ['token' => $token]));
+
+    $response->assertOk()
+        ->assertHeader('Content-Type', 'application/pdf');
+
+    expect($response->headers->get('Content-Disposition'))->toContain('inline');
+
+    $this->get(route('collecting-gaji.preview-pdf'))->assertNotFound();
+    $this->get(route('collecting-gaji.preview-pdf', ['token' => 'token-basi']))
+        ->assertNotFound();
 });
