@@ -19,6 +19,36 @@ class TmempplRepository
      */
     public function getDaftar(): Collection
     {
+        return $this->baseQuery()
+            ->orderBy('a.i_emp')
+            ->orderBy('a.d_start')
+            ->get();
+    }
+
+    /**
+     * Seluruh baris PP10 milik satu NIK (untuk muat-otomatis form).
+     *
+     * @return Collection<int, object>
+     */
+    public function getByNik(string $nik): Collection
+    {
+        $nik = strtoupper(trim($nik));
+
+        if ($nik === '') {
+            return collect();
+        }
+
+        return $this->baseQuery()
+            ->whereRaw('UPPER(a.i_emp) = ?', [$nik])
+            ->orderBy('a.d_start')
+            ->get();
+    }
+
+    /**
+     * @return \Illuminate\Database\Eloquent\Builder<Tmemppl>
+     */
+    protected function baseQuery()
+    {
         return Tmemppl::query()
             ->from('tmemppl as a')
             ->leftJoin('tprrmempii as b', 'a.i_emp', '=', 'b.i_emp')
@@ -33,9 +63,6 @@ class TmempplRepository
             ->selectRaw('a.d_start as tgl_mulai')
             ->selectRaw('a.d_finish as tgl_selesai')
             ->selectRaw('a.c_org_cur as unit_kode')
-            ->selectRaw('COALESCE(c.n_org, a.c_org_cur) as unit_nama')
-            ->orderBy('a.i_emp')
-            ->orderBy('a.d_start')
-            ->get();
+            ->selectRaw('COALESCE(c.n_org, a.c_org_cur) as unit_nama');
     }
 }

@@ -137,5 +137,47 @@ it('resets form and grid on cancel', function () {
         ->assertCount('gridRows', 2)
         ->call('cancel')
         ->assertSet('data.i_emp', '')
+        ->assertSet('nikTerkunci', false)
+        ->assertCount('gridRows', 1);
+});
+
+it('loads saved data and locks the form on a known nik', function () {
+    app(\App\Services\Pp10Service::class)->createRows(pp10Header(), [
+        pp10Row('GAJI', 1500000),
+        pp10Row('THR', 2000000),
+    ]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->assertSet('nikTerkunci', true)
+        ->assertSet('data.n_emp_pl', 'PL TEST')
+        ->assertSet('data.n_bank_pl', 'BCA')
+        ->assertSet('data.i_acct_pl', '1234567890')
+        ->assertCount('gridRows', 2)
+        ->assertSet('gridRows.0.c_type', 'GAJI')
+        ->assertSet('gridRows.1.c_type', 'THR');
+});
+
+it('notifies instead of saving on ok when locked without changes', function () {
+    app(\App\Services\Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->assertSet('nikTerkunci', true)
+        ->call('ok');
+
+    expect(Tmemppl::query()->count())->toBe(1);
+});
+
+it('clears and unlocks when nik is changed to an unknown one', function () {
+    app(\App\Services\Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->assertSet('nikTerkunci', true)
+        ->set('data.i_emp', 'XXXX')
+        ->assertSet('nikTerkunci', false)
+        ->assertSet('data.n_emp_pl', '')
+        ->assertSet('data.n_emp', '')
         ->assertCount('gridRows', 1);
 });

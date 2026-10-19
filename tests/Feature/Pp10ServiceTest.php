@@ -73,3 +73,34 @@ it('lists pp10 rows with employee and unit names', function () {
     expect($rows[0]->unit_kode)->toBe('CF0000');
     expect($rows[0]->unit_nama)->toBe('Divisi Test');
 });
+
+it('returns saved rows by nik with grid-ready dates', function () {
+    $service = app(Pp10Service::class);
+
+    expect($service->getRowsByNik('EMP001'))->toHaveCount(0);
+    expect($service->getRowsByNik(''))->toHaveCount(0);
+
+    $service->createRow([
+        'i_emp' => 'EMP001',
+        'n_emp_pl' => 'PL TEST',
+        'i_acct_pl' => '1234567890',
+        'n_bank_pl' => 'BCA',
+        'c_type' => 'GAJI',
+        'v_emp_prdpay' => 1500000,
+        'd_start' => '2026-01-01',
+        'd_finish' => '2026-12-31',
+    ]);
+
+    $rows = $service->getRowsByNik('emp001');
+
+    expect($rows)->toHaveCount(1);
+
+    $grid = Pp10Service::mapRowToGrid($rows->first());
+
+    expect($grid)->toBe([
+        'c_type' => 'GAJI',
+        'v_emp_prdpay' => 1500000.0,
+        'd_start' => '2026-01-01',
+        'd_finish' => '2026-12-31',
+    ]);
+});

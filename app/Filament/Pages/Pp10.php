@@ -40,6 +40,8 @@ class Pp10 extends Page implements HasForms
     /** @var array<int, array{c_type: string, v_emp_prdpay: mixed, d_start: mixed, d_finish: mixed}> */
     public array $gridRows = [];
 
+    public bool $nikTerkunci = false;
+
     public function getTitle(): string
     {
         return 'PP10';
@@ -57,6 +59,7 @@ class Pp10 extends Page implements HasForms
         ]);
 
         $this->gridRows = [self::emptyGridRow()];
+        $this->nikTerkunci = false;
     }
 
     /**
@@ -74,11 +77,19 @@ class Pp10 extends Page implements HasForms
 
     public function tambahBaris(): void
     {
+        if ($this->nikTerkunci) {
+            return;
+        }
+
         $this->gridRows[] = self::emptyGridRow();
     }
 
     public function hapusBaris(int $index): void
     {
+        if ($this->nikTerkunci) {
+            return;
+        }
+
         unset($this->gridRows[$index]);
         $this->gridRows = array_values($this->gridRows);
 
@@ -89,10 +100,50 @@ class Pp10 extends Page implements HasForms
 
     public function updatedDataIEmp(?string $value): void
     {
-        $found = app(Pp10Service::class)->lookupEmployee($value);
+        $service = app(Pp10Service::class);
+
+        // Setiap ganti NIK, state turunan di-reset agar tidak tercampur.
+        $this->data['n_emp'] = '';
+        $this->data['c_org_cur'] = '';
+        $this->data['n_emp_pl'] = '';
+        $this->data['n_bank_pl'] = '';
+        $this->data['i_acct_pl'] = '';
+        $this->gridRows = [self::emptyGridRow()];
+        $this->nikTerkunci = false;
+
+        if (blank($value)) {
+            return;
+        }
+
+        $found = $service->lookupEmployee($value);
 
         $this->data['n_emp'] = $found?->n_emp ?? '';
         $this->data['c_org_cur'] = $found?->c_org_cur ?? '';
+
+        $rows = $service->getRowsByNik($value);
+
+        if ($rows->isEmpty()) {
+            return;
+        }
+
+        // Satu penerima per form: header diambil dari baris pertama.
+        $first = $rows->first();
+        $this->data['n_emp_pl'] = (string) ($first->nama_pl ?? '');
+        $this->data['n_bank_pl'] = (string) ($first->bank ?? '');
+        $this->data['i_acct_pl'] = (string) ($first->no_rekening ?? '');
+
+        $this->gridRows = $rows
+            ->map(fn ($row) => Pp10Service::mapRowToGrid($row))
+            ->values()
+            ->all();
+
+        $this->nikTerkunci = true;
+
+        Notification::make()
+            ->title('Data ditemukan')
+            ->body(count($this->gridRows).' baris dimuat dan dikunci. Ubah NIK atau Cancel untuk input baru.')
+            ->success()
+            ->send();
     }
 
     public function form(Schema $schema): Schema
@@ -127,18 +178,21 @@ class Pp10 extends Page implements HasForms
                                 ->label('Nama Penerima')
                                 ->required()
                                 ->maxLength(100)
+                                ->disabled(fn () => $this->nikTerkunci)
                                 ->columnSpan(5),
 
                             TextInput::make('n_bank_pl')
                                 ->label('Bank')
                                 ->required()
                                 ->maxLength(3)
+                                ->disabled(fn () => $this->nikTerkunci)
                                 ->columnSpan(2),
 
                             TextInput::make('i_acct_pl')
                                 ->label('No. Rekening Penerima')
                                 ->required()
                                 ->maxLength(20)
+                                ->disabled(fn () => $this->nikTerkunci)
                                 ->columnSpan(5),
                         ]),
                     ]),
@@ -148,6 +202,15 @@ class Pp10 extends Page implements HasForms
 
     public function ok(): void
     {
+        if ($this->nikTerkunci) {
+            Notification::make()
+                ->title('Data tidak dirubah.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         $header = $this->form->getState();
 
         try {

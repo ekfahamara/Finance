@@ -25,7 +25,8 @@
                         <td class="px-4 py-2">
                             <select
                                 wire:model="gridRows.{{ $i }}.c_type"
-                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 bg-white dark:bg-gray-900"
+                                @disabled($nikTerkunci)
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 disabled:opacity-60"
                             >
                                 <option value="">- Pilih -</option>
                                 @foreach (\App\Services\Pp10Service::TYPES as $type)
@@ -39,25 +40,29 @@
                                 min="0"
                                 step="0.01"
                                 wire:model="gridRows.{{ $i }}.v_emp_prdpay"
+                                @disabled($nikTerkunci)
                                 placeholder="0"
-                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-right tabular-nums"
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-right tabular-nums disabled:opacity-60"
                             >
                         </td>
                         <td class="px-4 py-2">
                             <input
                                 type="date"
                                 wire:model="gridRows.{{ $i }}.d_start"
-                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2"
+                                @disabled($nikTerkunci)
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 disabled:opacity-60"
                             >
                         </td>
                         <td class="px-4 py-2">
                             <input
                                 type="date"
                                 wire:model="gridRows.{{ $i }}.d_finish"
-                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2"
+                                @disabled($nikTerkunci)
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 disabled:opacity-60"
                             >
                         </td>
                         <td class="px-4 py-2 text-center whitespace-nowrap">
+                            @if (! $nikTerkunci)
                             <x-filament::button
                                 color="success"
                                 size="sm"
@@ -74,6 +79,7 @@
                             >
                                 -
                             </x-filament::button>
+                            @endif
                         </td>
                     </tr>
                 @empty

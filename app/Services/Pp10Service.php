@@ -111,6 +111,41 @@ class Pp10Service
     }
 
     /**
+     * Seluruh baris tersimpan milik satu NIK (untuk muat-otomatis form).
+     *
+     * @return Collection<int, object>
+     */
+    public function getRowsByNik(?string $nik): Collection
+    {
+        if (blank($nik)) {
+            return collect();
+        }
+
+        return $this->tmempplRepo->getByNik((string) $nik);
+    }
+
+    /**
+     * Petakan satu baris tersimpan ke bentuk baris grid
+     * (tanggal diformat Y-m-d untuk input date).
+     *
+     * @param  object{tipe: string, nilai: mixed, tgl_mulai: mixed, tgl_selesai: mixed}  $row
+     * @return array{c_type: string, v_emp_prdpay: float, d_start: ?string, d_finish: ?string}
+     */
+    public static function mapRowToGrid(object $row): array
+    {
+        return [
+            'c_type' => (string) ($row->tipe ?? ''),
+            'v_emp_prdpay' => (float) ($row->nilai ?? 0),
+            'd_start' => $row->tgl_mulai instanceof \DateTimeInterface
+                ? $row->tgl_mulai->format('Y-m-d')
+                : ($row->tgl_mulai ? (string) $row->tgl_mulai : null),
+            'd_finish' => $row->tgl_selesai instanceof \DateTimeInterface
+                ? $row->tgl_selesai->format('Y-m-d')
+                : ($row->tgl_selesai ? (string) $row->tgl_selesai : null),
+        ];
+    }
+
+    /**
      * @return Collection<int, object>
      */
     public function getDaftarPp10(): Collection
