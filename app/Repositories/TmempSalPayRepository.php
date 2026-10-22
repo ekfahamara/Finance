@@ -203,6 +203,15 @@ public function updateStatusBayar(
             ->where('i_inv_payrecpt', '-');
 
         $expected = (clone $query)->count();
+        if ($expected === 0) {
+            throw new \RuntimeException(
+                'Data gaji pending tidak ditemukan untuk unit '
+                . $item['unit_org']
+                . ', invoice '
+                . $item['i_inv_gaji']
+                . '. Transaksi dibatalkan.'
+            );
+        }
         $updated = $query->update([
             'c_sal_paystat' => 'TRN',
             'c_org_payrecpt' => $orgPayrecpt,

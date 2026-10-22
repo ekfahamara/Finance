@@ -624,53 +624,69 @@ class PembayaranGaji extends Page implements HasForms
         );
     }
 
-    public function insert(): void
-    {
-        $state = $this->form->getState();
-        $payload = array_merge($this->data ?? [], $state);
-        // logger debug
-        
-        //logger()->debug('Validasi rekening pembayaran gaji', [
-            //'bank_gaji' => $payload['bank_kode'] ?? null,
-           // 'rekening_sumber' => $payload['rek_bayar_no'] ?? null,
-            //'bank_sumber' => $payload['rek_bayar_bank_kode'] ?? null,
-           // 'jenis_rekening' => $payload['rek_bayar_jenis_kode'] ?? null,
-        //]);
+    
+public function insert(): void
+{
+    $state = $this->form->getState();
+    $payload = array_merge($this->data ?? [], $state);
+    // logger debug
 
-        if (empty($this->rincianGaji)) {
-            Notification::make()
-                ->title('Gagal menyimpan')
-                ->body('Rincian gaji belum dimuat. Silakan pilih bukti gaji terlebih dahulu.')
-                ->danger()
-                ->send();
+    //logger()->debug('Validasi rekening pembayaran gaji', [
+        //'bank_gaji' => $payload['bank_kode'] ?? null,
+        //'rekening_sumber' => $payload['rek_bayar_no'] ?? null,
+        //'bank_sumber' => $payload['rek_bayar_bank_kode'] ?? null,
+        //'jenis_rekening' => $payload['rek_bayar_jenis_kode'] ?? null,
+    //]);
 
-            return;
-        }
+    if (empty($this->rincianGaji)) {
+        Notification::make()
+            ->title('Gagal menyimpan')
+            ->body('Rincian gaji belum dimuat. Silakan pilih bukti gaji terlebih dahulu.')
+            ->danger()
+            ->send();
 
-        try {
-            $service = app(PembayaranGajiService::class);
-            $user = auth()->user();
-            $username = $user instanceof User ? $user->name : 'CASHOUT';
-
-            $cashout = $service->createPembayaranGaji($payload, $this->rincianGaji, $username);
-
-            $this->data['no_bukti_media'] = $cashout->i_inv_payrecpt;
-
-            Notification::make()
-                ->title('Data Pembayaran Gaji Berhasil Disimpan')
-                ->body("Nomor Bukti Media: {$cashout->i_inv_payrecpt} berhasil diterbitkan.")
-                ->success()
-                ->send();
-        } catch (Throwable $e) {
-            report($e);
-            Notification::make()
-                ->title('Gagal Menyimpan Transaksi')
-                ->body($e->getMessage())
-                ->danger()
-                ->send();
-            throw $e;
-        }
+        return;
     }
+
+    try {
+        $service = app(PembayaranGajiService::class);
+        $user = auth()->user();
+        $username = $user instanceof User ? $user->name : 'CASHOUT';
+
+        $cashout = $service->createPembayaranGaji(
+            $payload,
+            $this->rincianGaji,
+            $username
+        );
+
+        $this->data['no_bukti_media'] = $cashout->i_inv_payrecpt;
+
+        Notification::make()
+            ->title('Data Pembayaran Gaji Berhasil Disimpan')
+            ->body("Nomor Bukti Media: {$cashout->i_inv_payrecpt} berhasil diterbitkan.")
+            ->success()
+            ->send();
+
+    } catch (Throwable $e) {
+        report($e);
+
+        $message = str_contains(
+            $e->getMessage(),
+            'Data gaji pending tidak ditemukan'
+        )
+            ? 'Invoice ini sudah diproses atau tidak memiliki data gaji pending. Silakan periksa status pembayaran.'
+            : 'Terjadi kesalahan saat menyimpan pembayaran gaji. Silakan periksa log aplikasi.';
+
+        Notification::make()
+            ->title('Pembayaran Gaji Gagal')
+            ->body($message)
+            ->danger()
+            ->send();
+
+        return;
+    }
+}
+
 
     public function update(): void
     {
@@ -685,7 +701,38 @@ class PembayaranGaji extends Page implements HasForms
         try {
             $service = app(PembayaranGajiService::class);
             $user = auth()->user();
+            $username = $user instanceof User
+                ? $user->name 
+                : 'CASHOUT';
+    {
+        $noBukti = $this->data['no_bukti_media'] ?? null;
+
+        if (blank($noBukti)) {
+            Notification::make()->title('Belum ada transaksi pembayaran yang dipilih untuk diperbarui')->warning()->send();
+
+            return;
+        }
+
+        try {
+            $service = app(PembayaranGajiService::class);
+            $user = auth()->user();
             $username = $user instanceof User ? $user->name : 'CASHOUT';
+
+            $service->updatePembayaranGaji($noBukti, $this->data, $username);
+
+            Notification::make()
+                ->title('Data Pembayaran Gaji Berhasil Diperbarui')
+                ->body("Transaksi {$noBukti} berhasil diperbarui.")
+                ->success()
+                ->send();
+        } catch (Throwable $e) {
+            Notification::make()
+                ->title('Gagal memperbarui transaksi')
+                ->body($e->getMessage())
+                ->danger()
+                ->send();
+        }
+    }
 
             $service->updatePembayaranGaji($noBukti, $this->data, $username);
 

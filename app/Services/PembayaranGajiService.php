@@ -225,6 +225,13 @@ public function createPembayaranGaji(
         $totalJumlah += (float) $nilaiBayar;
     }
 
+    // Validasi total pembayaran
+    if ($totalJumlah <= 0) {
+        throw new RuntimeException(
+            'Total pembayaran harus lebih besar dari nol.'
+        );
+    }
+
     return DB::transaction(function () use (
         $data,
         $rincianGaji,
