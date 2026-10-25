@@ -3,17 +3,24 @@
 namespace App\Repositories;
 
 use App\Models\Tmemppl;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
+/**
+ * Akses tabel TMEMPPL (data potongan karyawan) dengan nama karyawan
+ * dari TPRRMEMPII dan nama unit dari TRORG.
+ */
 class TmempplRepository
 {
     /**
-     * Data potongan karyawan per tipe yang aktif pada tanggal proses.
+     * Data potongan karyawan untuk popup, per tipe yang aktif pada
+     * tanggal proses gaji.
      *
-     * MySQL (bukan Oracle): tanpa prefix skema DBADMSI, tanpa TO_CHAR,
-     * satu klausa WHERE digabung AND, pembanding memakai `=`.
+     * Sumber: TMEMPPL join TPRRMEMPII (nama karyawan). Query hasil
+     * porting dari Oracle ke MySQL: tanpa prefix skema DBADMSI, tanpa
+     * TO_CHAR, satu klausa WHERE digabung AND, pembanding memakai `=`.
      *
-     * @return Collection<int, object>
+     * @return Collection<int, Tmemppl>
      */
     public function findPotonganByType(
         string $cType,
@@ -36,6 +43,11 @@ class TmempplRepository
                 a.v_emp_prdpay as nilai_potongan
             ')
             ->get();
+    }
+
+    /**
+     * Simpan satu baris TMEMPPL baru.
+     */
     public function create(array $data): Tmemppl
     {
         return Tmemppl::query()->create($data);
@@ -44,7 +56,7 @@ class TmempplRepository
     /**
      * Daftar baris PP10 beserta nama karyawan dan nama unit.
      *
-     * @return Collection<int, object>
+     * @return Collection<int, Tmemppl>
      */
     public function getDaftar(): Collection
     {
@@ -57,7 +69,7 @@ class TmempplRepository
     /**
      * Seluruh baris PP10 milik satu NIK (untuk muat-otomatis form).
      *
-     * @return Collection<int, object>
+     * @return Collection<int, Tmemppl>
      */
     public function getByNik(string $nik): Collection
     {
@@ -74,7 +86,9 @@ class TmempplRepository
     }
 
     /**
-     * @return \Illuminate\Database\Eloquent\Builder<Tmemppl>
+     * Query dasar baris TMEMPPL beserta nama karyawan dan nama unit.
+     *
+     * @return Builder<Tmemppl>
      */
     protected function baseQuery()
     {

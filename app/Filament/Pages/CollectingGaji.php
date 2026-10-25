@@ -161,7 +161,7 @@ class CollectingGaji extends Page
 
     /*
     |--------------------------------------------------------------------------
-    | Daftar Bukti Gaji (modal pemilih ...)
+    | Daftar Bukti Gaji (modal pemilih No. Bukti)
     |--------------------------------------------------------------------------
     */
 
@@ -198,11 +198,12 @@ class CollectingGaji extends Page
 
     /*
     |--------------------------------------------------------------------------
-    | Data Potongan Karyawan (popup via tombol Show, sumber: TMEMPPL)
+    | Data Potongan Karyawan (popup tombol Show)
     |--------------------------------------------------------------------------
     |
-    | NIK dan nomor rekening disimpan sebagai string agar nol di depan
-    | tidak hilang.
+    | Baris berasal dari TMEMPPL join TPRRMEMPII, difilter per tipe dan
+    | periode aktif pada tanggal proses. NIK dan nomor rekening disimpan
+    | sebagai string agar nol di depan tidak hilang.
     |
     */
 
@@ -223,7 +224,7 @@ class CollectingGaji extends Page
 
     /**
      * Token agar state Alpine di modal selalu diinisialisasi ulang
-     * dengan data dummy segar setiap popup dibuka.
+     * dengan data terbaru setiap popup dibuka.
      */
     public int $potonganKey = 0;
 
@@ -245,7 +246,7 @@ class CollectingGaji extends Page
 
     /*
     |--------------------------------------------------------------------------
-    | Detail Karyawan / Ri
+    | Detail Karyawan (modal Rincian)
     |--------------------------------------------------------------------------
     */
 
@@ -325,9 +326,11 @@ class CollectingGaji extends Page
             $this->noBuktiGaji = $clean;
         }
 
-        // Refresh eksplisit di sini (tidak mengandalkan hook susulan
-        // dari setter di atas) agar ketikan yang tersanitasi langsung
-        // memuat ulang rekap.
+        /*
+         * Refresh eksplisit di sini (tidak mengandalkan hook susulan
+         * dari setter di atas) agar ketikan yang tersanitasi langsung
+         * memuat ulang rekap.
+         */
         $this->resetPreview();
         $this->refreshRekap();
     }
@@ -442,7 +445,9 @@ class CollectingGaji extends Page
             $this->suspendAutoRefresh = false;
         }
 
-        // Auto load: tanggal saja menampilkan seluruh rekap.
+        /*
+         * Auto load: tanggal saja menampilkan seluruh rekap.
+         */
         $this->refreshRekap();
     }
 
@@ -527,7 +532,7 @@ class CollectingGaji extends Page
 
     /*
     |--------------------------------------------------------------------------
-    | Popup Data Potongan Karyawan (sumber: TMEMPPL, bukan dummy)
+    | Popup Data Potongan Karyawan (sumber: TMEMPPL join TPRRMEMPII)
     |--------------------------------------------------------------------------
     */
 
@@ -541,8 +546,9 @@ class CollectingGaji extends Page
 
     /**
      * Dropdown Tipe Potongan di dalam popup bersifat live: setiap ganti
-     * tipe, baris dimuat ulang dari TMEMPPL. Hapusan tombol minus ikut
-     * ter-reset karena sumber kebenaran kembali ke database.
+     * tipe, baris dimuat ulang dari TMEMPPL join TPRRMEMPII. Hapusan
+     * tombol minus ikut ter-reset karena sumber kebenaran kembali ke
+     * database.
      */
     public function updatedTipePotongan(): void
     {
@@ -644,7 +650,7 @@ class CollectingGaji extends Page
 
     /*
     |--------------------------------------------------------------------------
-    | RI - Lihat Daftar Karyawan
+    | Rincian - Lihat Daftar Karyawan
     |--------------------------------------------------------------------------
     */
 
@@ -663,13 +669,8 @@ class CollectingGaji extends Page
         }
 
         /*
-         * Ambil detail karyawan berdasarkan:
-         *
-         * tanggal proses
-         * unit organisasi
-         * bank/kas
-         * lokasi
-         * nomor bukti
+         * Ambil detail karyawan berdasarkan tanggal proses, unit
+         * organisasi, bank/kas, lokasi, dan nomor bukti.
          */
         $detail = $this->getService()->getDetailKaryawan(
             tanggalProsesGaji: (string) $this->tanggalProsesGaji,
@@ -680,7 +681,7 @@ class CollectingGaji extends Page
         );
 
         /*
-         * Informasi header modal Ri.
+         * Informasi header modal Rincian.
          */
         $this->costCenterAktif = (string) $row['cost_center'];
         $this->namaDivisiAktif = (string) $row['lokasi'];
@@ -698,7 +699,7 @@ class CollectingGaji extends Page
         $this->totalYangBersangkutan = $detail['total_yang_bersangkutan'];
 
         /*
-         * Buka modal Ri.
+         * Buka modal Rincian.
          */
         $this->dispatch('open-modal', id: self::MODAL_RINCIAN);
     }
@@ -730,9 +731,8 @@ class CollectingGaji extends Page
     | PRINT
     |--------------------------------------------------------------------------
     |
-    | Method ini dipertahankan dari coding sebelumnya.
-    | Kalau tombol Print di Blade dibuat non-functional,
-    | method ini tidak akan dipanggil.
+    | Membuka modal pilihan print: memuat daftar otorisator dan
+    | originator, mereset pilihan serta preview, lalu membuka modal.
     |
     */
 
@@ -785,11 +785,13 @@ class CollectingGaji extends Page
          * Modal sengaja TIDAK ditutup: hasil PDF ditampilkan inline
          * di modal yang sama lewat iframe, tanpa membuka tab baru.
          */
+        $rekapCetak = $this->rekapCetakPerBank();
+
         $error = $this->getService()->validatePrint(
             $this->otorisatorNIK,
             $this->originatorNIK,
             $this->dataLoaded,
-            $this->rekapCostCenter,
+            $rekapCetak,
         );
 
         if ($error !== null) {
@@ -805,7 +807,7 @@ class CollectingGaji extends Page
                 'lokasi' => $this->lokasi,
                 'nomorBukti' => $this->noBuktiGaji,
             ],
-            $this->rekapCostCenter,
+            $rekapCetak,
             $this->jenisPrint,
             $this->otorisatorNIK,
             $this->otorisatorNama,
@@ -881,6 +883,34 @@ class CollectingGaji extends Page
         $this->totalBesarGaji = 0;
         $this->totalPihakLain = 0;
         $this->totalYangBersangkutan = 0;
+    }
+
+    /*
+     * Dataset khusus cetak.
+     *
+     * Bank tidak dipilih = semua bank ikut tercetak, jadi agregatnya harus
+     * dipecah per c_bank_gaji lebih dulu; kalau tidak, nominal BNI dan BRI
+     * menyatu di SQL dan tidak bisa dipisahkan saat render.
+     *
+     * Bank dipilih = rekapCostCenter layar dipakai apa adanya, tanpa query
+     * ulang, sehingga hasil cetak sama dengan tampilan biasa.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function rekapCetakPerBank(): array
+    {
+        if (filled($this->bankKas)) {
+            return $this->rekapCostCenter;
+        }
+
+        return $this->getService()->getRekapCostCenter(
+            tanggalProsesGaji: (string) $this->tanggalProsesGaji,
+            bankKas: null,
+            lokasi: $this->lokasi,
+            nomorBukti: $this->noBuktiGaji,
+            daftarEselon: $this->parseOrgEselon(),
+            grupkanBank: true,
+        )['rows'];
     }
 
     private function resetPreview(): void

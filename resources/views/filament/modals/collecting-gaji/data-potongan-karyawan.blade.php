@@ -1,3 +1,8 @@
+{{--
+    Baris potongan dikirim Livewire dari TMEMPPL join TPRRMEMPII.
+    Alpine hanya merender tabel dan menghapus baris secara lokal;
+    sumber kebenaran tetap database (baris kembali saat data dimuat ulang).
+--}}
 <div
     wire:key="data-potongan-karyawan-{{ $potonganKey }}-{{ md5(json_encode($daftarPotongan)) }}"
     x-data="{

@@ -19,7 +19,6 @@ return new class extends Migration
                 ->nullOnDelete();
         });
 
-        // Snapshot awal: salin unit karyawan saat ini.
         DB::statement(
             'UPDATE tmemppl a JOIN tprrmempii b ON b.i_emp = a.i_emp '.
             'SET a.c_org_cur = b.c_org_cur'

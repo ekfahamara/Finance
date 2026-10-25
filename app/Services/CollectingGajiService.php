@@ -19,10 +19,18 @@ use Illuminate\Support\Collection;
 
 final class CollectingGajiService
 {
-    private const BANK_LABELS = [
-        'BBD' => 'BBD - BANK MANDIRI',
-        'BNI' => 'BNI - BANK NEGARA INDONESIA',
-        'BRI' => 'BRI - BANK RAKYAT INDONESIA',
+    /*
+     * Nama bank sesuai FD:
+     * CASE BBD = BANK MANDIRI, BNI = BANK NEGARA INDONESIA,
+     *      BRI = BANK RAKYAT INDONESIA
+     *
+     * Satu peta untuk dropdown maupun PDF supaya keduanya tidak berbeda isi.
+     * Kode di luar peta (mis. KAS) ditampilkan apa adanya sebagai fallback.
+     */
+    private const BANK_NAMES = [
+        'BBD' => 'BANK MANDIRI',
+        'BNI' => 'BANK NEGARA INDONESIA',
+        'BRI' => 'BANK RAKYAT INDONESIA',
     ];
 
     public function __construct(
@@ -74,7 +82,7 @@ final class CollectingGajiService
             'bankKas' => collect($bankKas)
                 ->mapWithKeys(
                     fn ($value) => [
-                        $value => self::BANK_LABELS[$value] ?? $value,
+                        $value => self::bankDropdownLabel($value),
                     ]
                 )
                 ->all(),
@@ -134,6 +142,8 @@ final class CollectingGajiService
      * Rekap Cost Center (FD tabel Rekap: TMEMPSALPAY, fallback VEMPSALPAY).
      *
      * @param  array<int, string>|null  $daftarEselon  FD: SUBSTR(c_org_cur,1,2) IN (:daftar_eselon)
+     * @param  bool  $grupkanBank  Pecah agregat per c_bank_gaji. Hanya untuk jalur
+     *                             print tanpa filter bank; $sudahAda tidak berubah.
      * @return array{
      *     sudah_ada: bool,
      *     rows: array<int, array{
@@ -141,6 +151,7 @@ final class CollectingGajiService
      *         org_cur: mixed,
      *         cost_center: mixed,
      *         lokasi: mixed,
+     *         bank_gaji: ?string,
      *         besar_gaji: float,
      *         pihak_lain: float,
      *         yang_bersangkutan: float
@@ -153,6 +164,7 @@ final class CollectingGajiService
         ?string $lokasi = null,
         ?string $nomorBukti = null,
         ?array $daftarEselon = null,
+        bool $grupkanBank = false,
     ): array {
         $sudahAda = $this->tmemSalPayRepo->existsForFilter(
             tanggalProsesGaji: $tanggalProsesGaji,
@@ -170,6 +182,7 @@ final class CollectingGajiService
                     lokasi: $lokasi,
                     nomorBukti: $nomorBukti,
                     daftarEselon: $daftarEselon,
+                    grupkanBank: $grupkanBank,
                 );
 
             return [
@@ -185,6 +198,7 @@ final class CollectingGajiService
             nomorGaji: $nomorBukti,
             bankGaji: $bankKas,
             lokasiBayar: $lokasi,
+            grupkanBank: $grupkanBank,
         );
 
         return [
@@ -205,12 +219,28 @@ final class CollectingGajiService
                 'org_cur' => $row->org_cur,
                 'cost_center' => $row->cost_center,
                 'lokasi' => $row->lokasi,
+                /*
+                 * Hanya ada saat repository dipanggil dengan $grupkanBank = true;
+                 * kolom tidak di-select pada jalur layar.
+                 */
+                'bank_gaji' => self::kodeBankRekap($row),
                 'besar_gaji' => (float) $row->besar_gaji,
                 'pihak_lain' => (float) $row->pihak_lain,
                 'yang_bersangkutan' => (float) $row->yang_bersangkutan,
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Baca c_bank_gaji dari baris rekap bila repository dipanggil dengan
+     * $grupkanBank = true; null pada jalur layar yang tidak me-select kolom.
+     */
+    private static function kodeBankRekap($row): ?string
+    {
+        $kode = trim((string) data_get($row, 'bank_gaji', ''));
+
+        return $kode === '' ? null : $kode;
     }
 
     /**
@@ -540,13 +570,51 @@ final class CollectingGajiService
 
     public static function bankFullName(?string $bankKas): string
     {
-        $bankNames = [
-            'BBD' => 'BANK MANDIRI',
-            'BNI' => 'BANK NEGARA INDONESIA',
-            'BRI' => 'BANK RAKYAT INDONESIA',
-        ];
+        $kode = trim((string) $bankKas);
 
-        return $bankNames[$bankKas ?? ''] ?? ($bankKas ?? '-');
+        if ($kode === '') {
+            return '-';
+        }
+
+        return self::BANK_NAMES[$kode] ?? $kode;
+    }
+
+    /**
+     * Label dropdown: "BNI - BANK NEGARA INDONESIA".
+     */
+    private static function bankDropdownLabel(?string $bankKas): string
+    {
+        $kode = trim((string) $bankKas);
+
+        if ($kode === '') {
+            return '-';
+        }
+
+        return isset(self::BANK_NAMES[$kode])
+            ? $kode.' - '.self::BANK_NAMES[$kode]
+            : $kode;
+    }
+
+    /**
+     * Label untuk judul PDF saat bank tidak dipilih, mis.
+     * "SEMUA BANK (BANK MANDIRI, BANK NEGARA INDONESIA)".
+     *
+     * @param  array<int, string|null>  $daftarBank
+     */
+    public static function bankGroupLabel(array $daftarBank): string
+    {
+        $nama = collect($daftarBank)
+            ->map(fn ($kode) => self::bankFullName(is_string($kode) ? $kode : null))
+            ->reject(fn ($value) => $value === '-')
+            ->unique()
+            ->sort()
+            ->values();
+
+        if ($nama->isEmpty()) {
+            return 'SEMUA BANK';
+        }
+
+        return 'SEMUA BANK ('.$nama->implode(', ').')';
     }
 
     /**
@@ -661,18 +729,133 @@ final class CollectingGajiService
             $detail = $this->getDetailKaryawan(
                 tanggalProsesGaji: (string) $filter['tanggalProsesGaji'],
                 orgCur: (string) $rekap['org_cur'],
-                bankKas: $filter['bankKas'],
+                /*
+                 * Saat rekap dipecah per bank, baris ini hanya mewakili satu
+                 * bank. Tanpa filter ini satu cost center akan tercetak blok
+                 * ganda karena getDetailKaryawan() menarik semua bank.
+                 */
+                bankKas: $rekap['bank_gaji'] ?? $filter['bankKas'],
                 lokasi: $filter['lokasi'],
                 nomorBukti: $filter['nomorBukti'],
             );
 
             $rows[] = [
+                'bank_gaji' => $rekap['bank_gaji'] ?? null,
                 'cost_center' => (string) $rekap['cost_center'],
                 'items' => $detail['rows'],
             ];
         }
 
         return $rows;
+    }
+
+    /**
+     * Bank unik pada rekap, urut berdasarkan kode.
+     *
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @return array<int, string>
+     */
+    private static function kodeBankRekapDistinct(array $rekapCostCenter): array
+    {
+        return collect($rekapCostCenter)
+            ->map(fn ($row) => self::kodeBankRekap($row))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Rekap PDF dikelompokkan per bank. Setiap grup memakai builder lama
+     * sehingga perhitungan per eselon identik dengan mode satu bank.
+     *
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @param  array<string, string>  $eselonNames
+     * @return array<int, array{bank: string, bank_nama: string, rows: array<int, array<string, mixed>>, total: array{besar_gaji: float, potongan: float, jumlah_dibayar: float}}>
+     */
+    public function buildRekapPdfRowsPerBank(array $rekapCostCenter, array $eselonNames): array
+    {
+        $grup = collect(self::kodeBankRekapDistinct($rekapCostCenter))
+            ->map(function (string $bank) use ($rekapCostCenter, $eselonNames) {
+                $rows = $this->buildRekapPdfRows(
+                    array_values(
+                        collect($rekapCostCenter)
+                            ->filter(fn ($row) => self::kodeBankRekap($row) === $bank)
+                            ->all()
+                    ),
+                    $eselonNames,
+                );
+
+                return [
+                    'bank' => $bank,
+                    'bank_nama' => self::bankFullName($bank),
+                    'rows' => $rows,
+                    'total' => [
+                        'besar_gaji' => (float) collect($rows)->sum('besar_gaji'),
+                        'potongan' => (float) collect($rows)->sum('potongan'),
+                        'jumlah_dibayar' => (float) collect($rows)->sum('jumlah_dibayar'),
+                    ],
+                ];
+            })
+            ->values();
+
+        /*
+         * buildRekapPdfRows() menomori ulang dari 1 tiap panggilan. Nomor
+         * dirataikan lagi supaya berjalan terus lintas grup bank, sesuai
+         * satu tabel utuh pada PDF.
+         */
+        $no = 1;
+
+        foreach ($grup as &$g) {
+            foreach ($g['rows'] as &$r) {
+                $r['no'] = $no++;
+            }
+
+            unset($r);
+        }
+
+        unset($g);
+
+        return $grup->all();
+    }
+
+    /**
+     * Rincian PDF dikelompokkan per bank; di dalam tiap grup tetap per
+     * cost center seperti mode satu bank.
+     *
+     * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @return array<int, array{bank: string, bank_nama: string, rows: array<int, array<string, mixed>>, total: array{besar_gaji: float, potongan: float, jumlah_dibayar: float}}>
+     */
+    public function buildRincianPdfRowsPerBank(array $filter, array $rekapCostCenter): array
+    {
+        return collect(self::kodeBankRekapDistinct($rekapCostCenter))
+            ->map(function (string $bank) use ($filter, $rekapCostCenter) {
+                $rows = $this->buildRincianPdfRows(
+                    array_merge($filter, ['bankKas' => $bank]),
+                    array_values(
+                        collect($rekapCostCenter)
+                            ->filter(fn ($row) => self::kodeBankRekap($row) === $bank)
+                            ->all()
+                    ),
+                );
+
+                $items = collect($rows)->flatMap(fn ($row) => $row['items']);
+
+                return [
+                    'bank' => $bank,
+                    'bank_nama' => self::bankFullName($bank),
+                    'rows' => $rows,
+                    'total' => [
+                        'besar_gaji' => (float) $items->sum('besar_gaji'),
+                        'potongan' => (float) $items->sum('pihak_lain'),
+                        'jumlah_dibayar' => (float) $items->sum('yang_bersangkutan'),
+                    ],
+                ];
+            })
+            ->values()
+            ->all();
     }
 
     /*

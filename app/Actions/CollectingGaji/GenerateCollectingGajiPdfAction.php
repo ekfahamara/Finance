@@ -29,7 +29,7 @@ final class GenerateCollectingGajiPdfAction
      * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
      * @param  array<int, array<string, mixed>>  $rekapCostCenter
      * @param  array<int, array{nik: string, nama: string, jabatan: string}>  $daftarOtorisator
-     * @return array{judul: string, judulLines: array<int, string>, info: array{bankNama: string, disiapkan: string, diverifikasi: string}, rows: array<int, array<string, mixed>>, jenis: string, filename: string, pdf: string}
+     * @return array{judul: string, judulLines: array<int, string>, info: array{bankNama: string, disiapkan: string, diverifikasi: string}, rows: array<int, array<string, mixed>>, grup_bank: array<int, array<string, mixed>>, grand_total: ?array{besar_gaji: float, potongan: float, jumlah_dibayar: float}, jenis: string, filename: string, pdf: string}
      */
     public function handle(
         array $filter,
@@ -43,13 +43,41 @@ final class GenerateCollectingGajiPdfAction
     ): array {
         $eselonNames = $this->service->getEselonNameMap();
 
-        if ($jenisPrint === 'rekap') {
-            $rows = $this->service->buildRekapPdfRows($rekapCostCenter, $eselonNames);
-        } else {
-            $rows = $this->service->buildRincianPdfRows($filter, $rekapCostCenter);
-        }
+        /*
+         * Bank tidak dipilih = semua bank ikut tercetak. $rekapCostCenter
+         * sudah dipecah per bank oleh Page (grupkanBank: true), jadi nominal
+         * tiap grup benar-benar terpisah, bukan hasil re-grouping di sini.
+         *
+         * Bank dipilih -> jalur tunggal seperti sebelumnya, $grup_bank kosong
+         * dan Blade merender jalur lamanya apa adanya.
+         */
+        $multiBank = blank($filter['bankKas']);
 
-        $bankNama = CollectingGajiService::bankFullName($filter['bankKas']);
+        $rows = [];
+        $grupBank = [];
+        $grandTotal = null;
+
+        if ($multiBank) {
+            $grupBank = $jenisPrint === 'rekap'
+                ? $this->service->buildRekapPdfRowsPerBank($rekapCostCenter, $eselonNames)
+                : $this->service->buildRincianPdfRowsPerBank($filter, $rekapCostCenter);
+
+            $grandTotal = [
+                'besar_gaji' => (float) collect($grupBank)->sum(fn ($grup) => $grup['total']['besar_gaji']),
+                'potongan' => (float) collect($grupBank)->sum(fn ($grup) => $grup['total']['potongan']),
+                'jumlah_dibayar' => (float) collect($grupBank)->sum(fn ($grup) => $grup['total']['jumlah_dibayar']),
+            ];
+
+            $bankNama = CollectingGajiService::bankGroupLabel(
+                collect($grupBank)->pluck('bank')->all()
+            );
+        } else {
+            $rows = $jenisPrint === 'rekap'
+                ? $this->service->buildRekapPdfRows($rekapCostCenter, $eselonNames)
+                : $this->service->buildRincianPdfRows($filter, $rekapCostCenter);
+
+            $bankNama = CollectingGajiService::bankFullName($filter['bankKas']);
+        }
 
         $carbon = Carbon::parse((string) $filter['tanggalProsesGaji']);
 
@@ -93,7 +121,7 @@ final class GenerateCollectingGajiPdfAction
         $filename = sprintf(
             'Collecting_Gaji_%s_%s_%s_%s.pdf',
             $carbon->format('Ymd'),
-            $filter['bankKas'] ?? 'ALL',
+            filled($filter['bankKas'] ?? null) ? $filter['bankKas'] : 'ALL',
             $filter['lokasi'] ?? 'ALL',
             $jenisPrint
         );
@@ -103,6 +131,8 @@ final class GenerateCollectingGajiPdfAction
             'judul' => $judul,
             'info' => $info,
             'rows' => $rows,
+            'grup_bank' => $grupBank,
+            'grand_total' => $grandTotal,
             'jenis' => $jenisPrint,
         ])
             ->setPaper('a4', 'portrait')
@@ -113,6 +143,8 @@ final class GenerateCollectingGajiPdfAction
             'judulLines' => $judulLines,
             'info' => $info,
             'rows' => $rows,
+            'grup_bank' => $grupBank,
+            'grand_total' => $grandTotal,
             'jenis' => $jenisPrint,
             'filename' => $filename,
             'pdf' => $pdfContent,

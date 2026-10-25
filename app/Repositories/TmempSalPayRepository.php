@@ -138,7 +138,7 @@ class TmempSalPayRepository
             ->selectRaw('COALESCE(b.n_org, a.c_org_cur) as nama_unit')
             ->selectRaw('a.c_bank_gaji as via')
             ->selectRaw('SUM(a.v_emp_tunjgaji) as besar_gaji')
-            ->selectRaw('SUM(a.v_emp_potgaji) as potongan')           
+            ->selectRaw('SUM(a.v_emp_potgaji) as potongan')
             ->selectRaw('SUM(a.v_emp_tunjgaji - a.v_emp_potgaji) as jumlah_dibayar')
             ->selectRaw('a.i_inv_gaji')
             ->selectRaw('a.c_cost')
@@ -154,80 +154,78 @@ class TmempSalPayRepository
     /**
      * Update status pembayaran di TMEMPSALPAY setelah transaksi kas keluar dibuat.
      */
-    
+    public function updateStatusBayar(
+        string $tglProses,
+        string $bankKode,
+        string $orgPayrecpt,
+        string $noBuktiMedia,
+        string $tglBukti,
+        array $rincianGaji
+    ): int {
+        $totalUpdated = 0;
+        $totalExpected = 0;
 
-public function updateStatusBayar(
-    string $tglProses,
-    string $bankKode,
-    string $orgPayrecpt,
-    string $noBuktiMedia,
-    string $tglBukti,
-    array $rincianGaji
-): int {
-    $totalUpdated = 0;
-    $totalExpected = 0;
+        foreach ($rincianGaji as $item) {
+            if (
+                empty($item['unit_org']) ||
+                empty($item['i_inv_gaji']) ||
+                ! array_key_exists('c_cost', $item) ||
+                ! array_key_exists('c_emp_payloc', $item)
+            ) {
+                throw new \RuntimeException(
+                    'Identitas rincian gaji tidak lengkap. Transaksi dibatalkan.'
+                );
+            }
 
-    foreach ($rincianGaji as $item) {
-        if (
-            empty($item['unit_org']) ||
-            empty($item['i_inv_gaji']) ||
-            !array_key_exists('c_cost', $item) ||
-            !array_key_exists('c_emp_payloc', $item)
-        ) {
+            $query = Tmempsalpay::query()
+                ->whereDate('d_proc_gaji', $tglProses)
+                ->where('c_bank_gaji', $bankKode)
+                ->where('c_org_cur', $item['unit_org'])
+                ->where('i_inv_gaji', $item['i_inv_gaji']);
+
+            if ($item['c_cost'] === null) {
+                $query->whereNull('c_cost');
+            } else {
+                $query->where('c_cost', $item['c_cost']);
+            }
+
+            if ($item['c_emp_payloc'] === null) {
+                $query->whereNull('c_emp_payloc');
+            } else {
+                $query->where('c_emp_payloc', $item['c_emp_payloc']);
+            }
+
+            // Hanya gaji yang belum ditautkan ke bukti pembayaran.
+            $query->where('c_sal_paystat', '-')
+                ->where('c_org_payrecpt', '-')
+                ->where('i_inv_payrecpt', '-');
+
+            $expected = (clone $query)->count();
+            $updated = $query->update([
+                'c_sal_paystat' => 'TRN',
+                'c_org_payrecpt' => $orgPayrecpt,
+                'i_inv_payrecpt' => $noBuktiMedia,
+                'd_inv_payrecpt' => $tglBukti,
+            ]);
+
+            if ($updated !== $expected) {
+                throw new \RuntimeException(
+                    "Jumlah baris gaji yang diperbarui tidak sesuai untuk unit {$item['unit_org']}."
+                );
+            }
+
+            $totalExpected += $expected;
+            $totalUpdated += $updated;
+        }
+
+        if ($totalExpected === 0 || $totalUpdated !== $totalExpected) {
             throw new \RuntimeException(
-                'Identitas rincian gaji tidak lengkap. Transaksi dibatalkan.'
+                'Tidak ada data gaji yang diperbarui secara konsisten. Transaksi dibatalkan.'
             );
         }
 
-        $query = Tmempsalpay::query()
-            ->whereDate('d_proc_gaji', $tglProses)
-            ->where('c_bank_gaji', $bankKode)
-            ->where('c_org_cur', $item['unit_org'])
-            ->where('i_inv_gaji', $item['i_inv_gaji']);
-
-        if ($item['c_cost'] === null) {
-            $query->whereNull('c_cost');
-        } else {
-            $query->where('c_cost', $item['c_cost']);
-        }
-
-        if ($item['c_emp_payloc'] === null) {
-            $query->whereNull('c_emp_payloc');
-        } else {
-            $query->where('c_emp_payloc', $item['c_emp_payloc']);
-        }
-
-        // Hanya gaji yang belum ditautkan ke bukti pembayaran.
-        $query->where('c_sal_paystat', '-')
-            ->where('c_org_payrecpt', '-')
-            ->where('i_inv_payrecpt', '-');
-
-        $expected = (clone $query)->count();
-        $updated = $query->update([
-            'c_sal_paystat' => 'TRN',
-            'c_org_payrecpt' => $orgPayrecpt,
-            'i_inv_payrecpt' => $noBuktiMedia,
-            'd_inv_payrecpt' => $tglBukti,
-        ]);
-
-        if ($updated !== $expected) {
-            throw new \RuntimeException(
-                "Jumlah baris gaji yang diperbarui tidak sesuai untuk unit {$item['unit_org']}."
-            );
-        }
-
-        $totalExpected += $expected;
-        $totalUpdated += $updated;
+        return $totalUpdated;
     }
-
-    if ($totalExpected === 0 || $totalUpdated !== $totalExpected) {
-        throw new \RuntimeException(
-            'Tidak ada data gaji yang diperbarui secara konsisten. Transaksi dibatalkan.'
-        );
-    }
-
-    return $totalUpdated;
-}
 
     /**
      * Rollback status pembayaran di TMEMPSALPAY ketika transaksi kas keluar dihapus.
@@ -263,6 +261,11 @@ public function updateStatusBayar(
      *
      * Kolom cost_center/org_cur adalah alias bantu untuk Blade (tidak ada di FD).
      *
+     * $grupkanBank menambah a.c_bank_gaji ke SELECT sekaligus GROUP BY supaya
+     * nominal per bank tidak tercampur. Dipakai jalur print saja; layar tetap
+     * memakai GROUP BY FD apa adanya. Kolom baru disisipkan setelah kolom
+     * ke-4 karena ORDER BY 1, 2, 4 mengacu nomor urut select.
+     *
      * @param  array<int, string>|null  $daftarEselon
      */
     public function findRekapCostCenter(
@@ -271,6 +274,7 @@ public function updateStatusBayar(
         ?string $lokasi = null,
         ?string $nomorBukti = null,
         ?array $daftarEselon = null,
+        bool $grupkanBank = false,
     ): Collection {
         return Tmempsalpay::query()
             ->from('tmempsalpay as a')
@@ -304,6 +308,12 @@ public function updateStatusBayar(
             ->selectRaw(
                 'SUM(a.v_emp_potgaji) AS pihak_lain'
             )
+            ->when(
+                $grupkanBank,
+                fn ($query) => $query->selectRaw(
+                    'a.c_bank_gaji AS bank_gaji'
+                )
+            )
             ->selectRaw(
                 'SUM(a.v_emp_tunjgaji) - SUM(a.v_emp_potgaji) AS yang_bersangkutan'
             )
@@ -333,10 +343,14 @@ public function updateStatusBayar(
                     $daftarEselon
                 )
             )
-            ->groupBy(
+            ->groupBy([
                 'a.c_org_cur',
                 'b.n_org',
-                'a.c_emp_payloc'
+                'a.c_emp_payloc',
+            ])
+            ->when(
+                $grupkanBank,
+                fn ($query) => $query->groupBy('a.c_bank_gaji')
             )
             ->orderByRaw('1, 2, 4')
             ->get();

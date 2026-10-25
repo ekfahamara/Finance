@@ -152,12 +152,18 @@ class VempSalPayRepository
      *
      * Filter nomor/bank/lokasi tetap aktif (di FD di-comment) karena
      * Show mewajibkan ketiganya; JOIN dibuat inner sesuai FD.
+     *
+     * $grupkanBank menambah a.c_bank_gaji ke SELECT sekaligus GROUP BY supaya
+     * nominal per bank tidak tercampur. Dipakai jalur print saja; layar tetap
+     * memakai GROUP BY FD apa adanya. Kolom baru disisipkan setelah kolom
+     * ke-4 karena ORDER BY 1, 2, 4 mengacu nomor urut select.
      */
     public function findRekapCostCenter(
         string $tanggalProsesGaji,
         ?string $nomorGaji = null,
         ?string $bankGaji = null,
         ?string $lokasiBayar = null,
+        bool $grupkanBank = false,
     ): Collection {
         return VempSalPay::query()
             ->from('vempsalpay as a')
@@ -190,6 +196,12 @@ class VempSalPayRepository
             )
             ->selectRaw(
                 'SUM(a.v_emp_potgaji) AS pihak_lain'
+            )
+            ->when(
+                $grupkanBank,
+                fn ($query) => $query->selectRaw(
+                    'a.c_bank_gaji AS bank_gaji'
+                )
             )
             ->selectRaw(
                 'SUM(a.v_emp_tunjgaji) - SUM(a.v_emp_potgaji) AS yang_bersangkutan'
@@ -225,12 +237,16 @@ class VempSalPayRepository
                     $lokasiBayar
                 )
             )
-            ->groupBy(
+            ->groupBy([
                 'a.c_org_echl',
                 'a.c_org_cur',
                 'b.n_org',
                 'a.c_emp_payloc',
-                'a.c_cost'
+                'a.c_cost',
+            ])
+            ->when(
+                $grupkanBank,
+                fn ($query) => $query->groupBy('a.c_bank_gaji')
             )
             ->orderByRaw('1, 2, 4')
             ->get();
