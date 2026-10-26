@@ -38,7 +38,7 @@
         {{ $this->form }}
     </form>
 
-    {{-- Grid rincian (Type, Nilai, Tgl Mulai, Tgl Akhir) --}}
+    {{-- Grid rincian (Penerima, Type, Nilai, Tgl Mulai, Tgl Akhir) --}}
     @include('filament.pages.partials.rincian-pp10')
 
     {{-- Action Buttons (OK, Cancel, Close) --}}

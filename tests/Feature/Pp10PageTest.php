@@ -4,6 +4,7 @@ use App\Filament\Pages\Pp10;
 use App\Models\Tmemppl;
 use App\Models\Tprrmempii;
 use App\Models\User;
+use App\Services\Pp10Service;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
@@ -20,20 +21,20 @@ function pp10Header(): array
 {
     return [
         'i_emp' => 'EMP001',
-        'n_emp_pl' => 'PL TEST',
-        'n_bank_pl' => 'BCA',
-        'i_acct_pl' => '1234567890',
     ];
 }
 
-function pp10Row(string $type = 'GAJI', int $nilai = 1500000): array
+function pp10Row(string $type = 'GAJI', int $nilai = 1500000, ?array $penerima = null): array
 {
-    return [
+    return array_merge([
+        'n_emp_pl' => 'PL TEST',
+        'n_bank_pl' => 'BCA',
+        'i_acct_pl' => '1234567890',
         'c_type' => $type,
         'v_emp_prdpay' => $nilai,
         'd_start' => '2026-01-01',
         'd_finish' => '2026-12-31',
-    ];
+    ], $penerima ?? []);
 }
 
 it('renders the pp10 page with grid and ok cancel close actions', function () {
@@ -42,12 +43,15 @@ it('renders the pp10 page with grid and ok cancel close actions', function () {
         ->assertSee('PP10')
         ->assertSee('Data PP10')
         ->assertSee('Rincian PP10')
+        ->assertSee('Nama Penerima')
+        ->assertSee('No. Rekening')
         ->assertSee('OK');
 });
 
 it('starts with one empty grid row', function () {
     Livewire::test(Pp10::class)
-        ->assertCount('gridRows', 1);
+        ->assertCount('gridRows', 1)
+        ->assertSet('barisTersimpan', 0);
 });
 
 it('adds and removes grid rows', function () {
@@ -80,6 +84,7 @@ it('saves every grid row on ok', function () {
     expect(Tmemppl::query()->count())->toBe(2);
     expect(Tmemppl::query()->where('c_type', 'GAJI')->first()->v_emp_prdpay)->toEqual(1500000.00);
     expect(Tmemppl::query()->where('c_type', 'THR')->first()->v_emp_prdpay)->toEqual(2000000.00);
+    expect(Tmemppl::query()->where('c_type', 'THR')->first()->n_emp_pl)->toBe('PL TEST');
 });
 
 it('blocks ok when nik is not registered', function () {
@@ -138,11 +143,12 @@ it('resets form and grid on cancel', function () {
         ->call('cancel')
         ->assertSet('data.i_emp', '')
         ->assertSet('nikTerkunci', false)
+        ->assertSet('barisTersimpan', 0)
         ->assertCount('gridRows', 1);
 });
 
 it('loads saved data and locks the form on a known nik', function () {
-    app(\App\Services\Pp10Service::class)->createRows(pp10Header(), [
+    app(Pp10Service::class)->createRows(pp10Header(), [
         pp10Row('GAJI', 1500000),
         pp10Row('THR', 2000000),
     ]);
@@ -150,16 +156,17 @@ it('loads saved data and locks the form on a known nik', function () {
     Livewire::test(Pp10::class)
         ->set('data.i_emp', 'EMP001')
         ->assertSet('nikTerkunci', true)
-        ->assertSet('data.n_emp_pl', 'PL TEST')
-        ->assertSet('data.n_bank_pl', 'BCA')
-        ->assertSet('data.i_acct_pl', '1234567890')
+        ->assertSet('barisTersimpan', 2)
         ->assertCount('gridRows', 2)
+        ->assertSet('gridRows.0.n_emp_pl', 'PL TEST')
+        ->assertSet('gridRows.0.n_bank_pl', 'BCA')
+        ->assertSet('gridRows.0.i_acct_pl', '1234567890')
         ->assertSet('gridRows.0.c_type', 'GAJI')
         ->assertSet('gridRows.1.c_type', 'THR');
 });
 
 it('notifies instead of saving on ok when locked without changes', function () {
-    app(\App\Services\Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
 
     Livewire::test(Pp10::class)
         ->set('data.i_emp', 'EMP001')
@@ -170,14 +177,198 @@ it('notifies instead of saving on ok when locked without changes', function () {
 });
 
 it('clears and unlocks when nik is changed to an unknown one', function () {
-    app(\App\Services\Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
 
     Livewire::test(Pp10::class)
         ->set('data.i_emp', 'EMP001')
         ->assertSet('nikTerkunci', true)
         ->set('data.i_emp', 'XXXX')
         ->assertSet('nikTerkunci', false)
-        ->assertSet('data.n_emp_pl', '')
+        ->assertSet('barisTersimpan', 0)
+        ->assertSet('gridRows.0.n_emp_pl', '')
         ->assertSet('data.n_emp', '')
         ->assertCount('gridRows', 1);
+});
+
+it('prefills the recipient data on a new row while locked', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->call('tambahBaris')
+        ->assertCount('gridRows', 2)
+        ->assertSet('gridRows.1.n_emp_pl', 'PL TEST')
+        ->assertSet('gridRows.1.n_bank_pl', 'BCA')
+        ->assertSet('gridRows.1.i_acct_pl', '1234567890')
+        ->assertSet('gridRows.1.c_type', '');
+});
+
+it('removes a saved row from the grid and deletes it on ok', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [
+        pp10Row('GAJI', 1500000),
+        pp10Row('THR', 2000000),
+    ]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->assertSet('barisTersimpan', 2)
+        ->call('hapusBaris', index: 0)
+        ->assertCount('gridRows', 1)
+        ->assertSet('barisTersimpan', 1)
+        ->assertSet('barisDihapus.0.c_type', 'GAJI')
+        ->call('ok');
+
+    expect(Tmemppl::query()->count())->toBe(1);
+    expect(Tmemppl::query()->where('c_type', 'GAJI')->count())->toBe(0);
+    expect(Tmemppl::query()->where('c_type', 'THR')->count())->toBe(1);
+});
+
+it('discards pending deletions on cancel', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->call('hapusBaris', index: 0)
+        ->assertSet('barisDihapus.0.c_type', 'GAJI')
+        ->call('cancel')
+        ->assertSet('barisDihapus', []);
+
+    expect(Tmemppl::query()->count())->toBe(1);
+});
+
+it('deletes saved rows and inserts new rows in one save', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row('GAJI', 1500000)]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->call('hapusBaris', index: 0)
+        ->assertCount('gridRows', 1)
+        ->call('tambahBaris')
+        ->set('gridRows.1', pp10Row('TBP', 750000))
+        ->call('ok');
+
+    expect(Tmemppl::query()->count())->toBe(1);
+    expect(Tmemppl::query()->where('c_type', 'GAJI')->count())->toBe(0);
+    expect(Tmemppl::query()->where('c_type', 'TBP')->count())->toBe(1);
+});
+
+it('updates the dates of a saved row on ok', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row('GAJI', 1500000)]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->assertSet('barisAwal.0.d_start', '2026-01-01')
+        ->set('gridRows.0.d_start', '2026-02-01')
+        ->set('gridRows.0.d_finish', '2026-11-30')
+        ->call('ok');
+
+    $row = Tmemppl::query()->where('c_type', 'GAJI')->first();
+
+    expect(Tmemppl::query()->count())->toBe(1);
+    expect($row->d_start->format('Y-m-d'))->toBe('2026-02-01');
+    expect($row->d_finish->format('Y-m-d'))->toBe('2026-11-30');
+});
+
+it('rejects an invalid date range on a saved row and keeps the old dates', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row('GAJI', 1500000)]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->set('gridRows.0.d_start', '2026-12-31')
+        ->set('gridRows.0.d_finish', '2026-01-01')
+        ->call('ok');
+
+    $row = Tmemppl::query()->where('c_type', 'GAJI')->first();
+
+    expect(Tmemppl::query()->count())->toBe(1);
+    expect($row->d_start->format('Y-m-d'))->toBe('2026-01-01');
+    expect($row->d_finish->format('Y-m-d'))->toBe('2026-12-31');
+});
+
+it('discards date edits on cancel', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row('GAJI', 1500000)]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->set('gridRows.0.d_start', '2026-02-01')
+        ->call('cancel')
+        ->assertSet('barisAwal', []);
+
+    $row = Tmemppl::query()->where('c_type', 'GAJI')->first();
+
+    expect($row->d_start->format('Y-m-d'))->toBe('2026-01-01');
+});
+
+it('deletes a saved row using its original snapshot after dates are edited', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row('GAJI', 1500000)]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->set('gridRows.0.d_start', '2026-02-01')
+        ->call('hapusBaris', index: 0)
+        ->assertSet('barisDihapus.0.d_start', '2026-01-01')
+        ->call('ok');
+
+    expect(Tmemppl::query()->count())->toBe(0);
+});
+
+it('updates dates and inserts new rows in one save', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row('GAJI', 1500000)]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->set('gridRows.0.d_finish', '2026-10-31')
+        ->call('tambahBaris')
+        ->set('gridRows.1', pp10Row('THR', 2000000))
+        ->call('ok');
+
+    expect(Tmemppl::query()->count())->toBe(2);
+    expect(Tmemppl::query()->where('c_type', 'GAJI')->first()->d_finish->format('Y-m-d'))->toBe('2026-10-31');
+    expect(Tmemppl::query()->where('c_type', 'THR')->count())->toBe(1);
+});
+
+it('appends new rows while locked and saves only the new rows', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row('GAJI', 1500000)]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->assertSet('barisTersimpan', 1)
+        ->call('tambahBaris')
+        ->set('gridRows.1', pp10Row('THR', 2000000))
+        ->call('ok');
+
+    expect(Tmemppl::query()->count())->toBe(2);
+    expect(Tmemppl::query()->where('c_type', 'GAJI')->count())->toBe(1);
+    expect(Tmemppl::query()->where('c_type', 'THR')->count())->toBe(1);
+});
+
+it('auto-reloads the same nik and stays locked after adding rows', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row('GAJI', 1500000)]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->call('tambahBaris')
+        ->set('gridRows.1', pp10Row('THR', 2000000))
+        ->call('ok')
+        ->assertSet('data.i_emp', 'EMP001')
+        ->assertSet('nikTerkunci', true)
+        ->assertSet('barisTersimpan', 2)
+        ->assertCount('gridRows', 2)
+        ->assertSet('gridRows.1.n_emp_pl', 'PL TEST');
+});
+
+it('blocks ok when a new row is missing recipient data', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->call('tambahBaris')
+        ->set('gridRows.1', pp10Row('THR', 2000000, [
+            'n_emp_pl' => '',
+            'n_bank_pl' => '',
+            'i_acct_pl' => '',
+        ]))
+        ->call('ok');
+
+    expect(Tmemppl::query()->count())->toBe(1);
 });

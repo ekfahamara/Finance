@@ -36,9 +36,68 @@ class TmempplRepository
                 a.v_emp_prdpay as nilai_potongan
             ')
             ->get();
+        }
+
     public function create(array $data): Tmemppl
     {
         return Tmemppl::query()->create($data);
+    }
+
+    /**
+     * Hapus satu baris berdasarkan snapshot kolom
+     * (tabel tanpa primary key, jadi pencocokan memakai seluruh nilai kolom).
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public function deleteBySnapshot(string $nik, array $row): int
+    {
+        $nik = strtoupper(trim($nik));
+
+        if ($nik === '') {
+            return 0;
+        }
+
+        return Tmemppl::query()
+            ->whereRaw('UPPER(i_emp) = ?', [$nik])
+            ->where('n_emp_pl', $row['n_emp_pl'] ?? '')
+            ->where('n_bank_pl', $row['n_bank_pl'] ?? '')
+            ->where('i_acct_pl', $row['i_acct_pl'] ?? '')
+            ->where('c_type', $row['c_type'] ?? '')
+            ->where('v_emp_prdpay', $row['v_emp_prdpay'] ?? 0)
+            ->where('d_start', $row['d_start'] ?? null)
+            ->where('d_finish', $row['d_finish'] ?? null)
+            ->limit(1)
+            ->delete();
+    }
+
+    /**
+     * Perbarui tanggal satu baris berdasarkan snapshot kolom
+     * (tabel tanpa primary key).
+     *
+     * @param  array<string, mixed>  $original
+     */
+    public function updateTanggalBySnapshot(string $nik, array $original, mixed $dStart, mixed $dFinish): int
+    {
+        $nik = strtoupper(trim($nik));
+
+        if ($nik === '') {
+            return 0;
+        }
+
+        return Tmemppl::query()
+            ->whereRaw('UPPER(i_emp) = ?', [$nik])
+            ->where('n_emp_pl', $original['n_emp_pl'] ?? '')
+            ->where('n_bank_pl', $original['n_bank_pl'] ?? '')
+            ->where('i_acct_pl', $original['i_acct_pl'] ?? '')
+            ->where('c_type', $original['c_type'] ?? '')
+            ->where('v_emp_prdpay', $original['v_emp_prdpay'] ?? 0)
+            ->where('d_start', $original['d_start'] ?? null)
+            ->where('d_finish', $original['d_finish'] ?? null)
+            ->limit(1)
+            ->update([
+                'd_start' => $dStart,
+                'd_finish' => $dFinish,
+            ]);
     }
 
     /**

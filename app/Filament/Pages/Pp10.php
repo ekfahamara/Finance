@@ -37,10 +37,18 @@ class Pp10 extends Page implements HasForms
 
     public ?array $data = [];
 
-    /** @var array<int, array{c_type: string, v_emp_prdpay: mixed, d_start: mixed, d_finish: mixed}> */
+    /** @var array<int, array{n_emp_pl: string, n_bank_pl: string, i_acct_pl: string, c_type: string, v_emp_prdpay: mixed, d_start: mixed, d_finish: mixed}> */
     public array $gridRows = [];
 
     public bool $nikTerkunci = false;
+
+    public int $barisTersimpan = 0;
+
+    /** @var array<int, array<string, mixed>> Baris tersimpan yang ditandai hapus (diproses saat OK). */
+    public array $barisDihapus = [];
+
+    /** @var array<int, array<string, mixed>> Snapshot asli baris tersimpan (untuk deteksi perubahan tanggal). */
+    public array $barisAwal = [];
 
     public function getTitle(): string
     {
@@ -53,21 +61,24 @@ class Pp10 extends Page implements HasForms
             'i_emp' => '',
             'n_emp' => '',
             'c_org_cur' => '',
-            'n_emp_pl' => '',
-            'n_bank_pl' => '',
-            'i_acct_pl' => '',
         ]);
 
         $this->gridRows = [self::emptyGridRow()];
         $this->nikTerkunci = false;
+        $this->barisTersimpan = 0;
+        $this->barisDihapus = [];
+        $this->barisAwal = [];
     }
 
     /**
-     * @return array{c_type: string, v_emp_prdpay: null, d_start: null, d_finish: null}
+     * @return array{n_emp_pl: string, n_bank_pl: string, i_acct_pl: string, c_type: string, v_emp_prdpay: null, d_start: null, d_finish: null}
      */
     protected static function emptyGridRow(): array
     {
         return [
+            'n_emp_pl' => '',
+            'n_bank_pl' => '',
+            'i_acct_pl' => '',
             'c_type' => '',
             'v_emp_prdpay' => null,
             'd_start' => null,
@@ -75,19 +86,47 @@ class Pp10 extends Page implements HasForms
         ];
     }
 
-    public function tambahBaris(): void
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    protected static function barisTerisi(array $row): bool
     {
-        if ($this->nikTerkunci) {
-            return;
+        foreach (['n_emp_pl', 'n_bank_pl', 'i_acct_pl', 'c_type', 'v_emp_prdpay', 'd_start', 'd_finish'] as $key) {
+            if (filled($row[$key] ?? null)) {
+                return true;
+            }
         }
 
-        $this->gridRows[] = self::emptyGridRow();
+        return false;
+    }
+
+    public function tambahBaris(): void
+    {
+        $row = self::emptyGridRow();
+
+        // Saat data tersimpan terkunci, baris baru mewarisi data penerima
+        // dari baris tersimpan terakhir (umumnya penerima sama).
+        if ($this->nikTerkunci && $this->barisTersimpan > 0) {
+            $last = $this->gridRows[$this->barisTersimpan - 1] ?? null;
+
+            if ($last) {
+                $row['n_emp_pl'] = (string) ($last['n_emp_pl'] ?? '');
+                $row['n_bank_pl'] = (string) ($last['n_bank_pl'] ?? '');
+                $row['i_acct_pl'] = (string) ($last['i_acct_pl'] ?? '');
+            }
+        }
+
+        $this->gridRows[] = $row;
     }
 
     public function hapusBaris(int $index): void
     {
-        if ($this->nikTerkunci) {
-            return;
+        // Baris tersimpan: catat snapshot ASLI (bukan nilai grid yang mungkin
+        // sudah diedit tanggalnya) untuk dihapus saat OK.
+        if ($this->nikTerkunci && $index < $this->barisTersimpan) {
+            $this->barisDihapus[] = $this->barisAwal[$index] ?? $this->gridRows[$index];
+            array_splice($this->barisAwal, $index, 1);
+            $this->barisTersimpan--;
         }
 
         unset($this->gridRows[$index]);
@@ -100,48 +139,57 @@ class Pp10 extends Page implements HasForms
 
     public function updatedDataIEmp(?string $value): void
     {
-        $service = app(Pp10Service::class);
-
         // Setiap ganti NIK, state turunan di-reset agar tidak tercampur.
         $this->data['n_emp'] = '';
         $this->data['c_org_cur'] = '';
-        $this->data['n_emp_pl'] = '';
-        $this->data['n_bank_pl'] = '';
-        $this->data['i_acct_pl'] = '';
         $this->gridRows = [self::emptyGridRow()];
         $this->nikTerkunci = false;
+        $this->barisTersimpan = 0;
+        $this->barisDihapus = [];
+        $this->barisAwal = [];
 
         if (blank($value)) {
             return;
         }
 
-        $found = $service->lookupEmployee($value);
+        $this->muatBerdasarkanNik((string) $value);
+    }
+
+    /**
+     * Muat data tersimpan milik satu NIK ke form + grid (mode terkunci).
+     */
+    protected function muatBerdasarkanNik(string $nik, bool $beriNotifikasi = true): void
+    {
+        $service = app(Pp10Service::class);
+
+        $found = $service->lookupEmployee($nik);
 
         $this->data['n_emp'] = $found?->n_emp ?? '';
         $this->data['c_org_cur'] = $found?->c_org_cur ?? '';
 
-        $rows = $service->getRowsByNik($value);
+        $rows = $service->getRowsByNik($nik);
 
         if ($rows->isEmpty()) {
             return;
         }
-
-        // Satu penerima per form: header diambil dari baris pertama.
-        $first = $rows->first();
-        $this->data['n_emp_pl'] = (string) ($first->nama_pl ?? '');
-        $this->data['n_bank_pl'] = (string) ($first->bank ?? '');
-        $this->data['i_acct_pl'] = (string) ($first->no_rekening ?? '');
 
         $this->gridRows = $rows
             ->map(fn ($row) => Pp10Service::mapRowToGrid($row))
             ->values()
             ->all();
 
+        $this->barisTersimpan = count($this->gridRows);
         $this->nikTerkunci = true;
+        $this->barisDihapus = [];
+        $this->barisAwal = $this->gridRows;
+
+        if (! $beriNotifikasi) {
+            return;
+        }
 
         Notification::make()
             ->title('Data ditemukan')
-            ->body(count($this->gridRows).' baris dimuat dan dikunci. Ubah NIK atau Cancel untuk input baru.')
+            ->body($this->barisTersimpan.' baris dimuat dan dikunci. Klik + untuk menambah baris baru, atau ubah NIK untuk input baru.')
             ->success()
             ->send();
     }
@@ -172,29 +220,6 @@ class Pp10 extends Page implements HasForms
                                 ->maxLength(10)
                                 ->columnSpan(3),
                         ]),
-
-                        Grid::make(12)->schema([
-                            TextInput::make('n_emp_pl')
-                                ->label('Nama Penerima')
-                                ->required()
-                                ->maxLength(100)
-                                ->disabled(fn () => $this->nikTerkunci)
-                                ->columnSpan(5),
-
-                            TextInput::make('n_bank_pl')
-                                ->label('Bank')
-                                ->required()
-                                ->maxLength(3)
-                                ->disabled(fn () => $this->nikTerkunci)
-                                ->columnSpan(2),
-
-                            TextInput::make('i_acct_pl')
-                                ->label('No. Rekening Penerima')
-                                ->required()
-                                ->maxLength(20)
-                                ->disabled(fn () => $this->nikTerkunci)
-                                ->columnSpan(5),
-                        ]),
                     ]),
             ])
             ->statePath('data');
@@ -202,21 +227,73 @@ class Pp10 extends Page implements HasForms
 
     public function ok(): void
     {
-        if ($this->nikTerkunci) {
-            Notification::make()
-                ->title('Data tidak dirubah.')
-                ->warning()
-                ->send();
-
-            return;
-        }
-
         $header = $this->form->getState();
 
         try {
+            if ($this->nikTerkunci) {
+                // Baris baru = di luar baris tersimpan; hanya yang terisi disimpan.
+                $barisBaru = array_values(array_filter(
+                    array_slice($this->gridRows, $this->barisTersimpan),
+                    fn ($row) => self::barisTerisi($row)
+                ));
+
+                // Deteksi perubahan tanggal pada baris tersimpan.
+                $perubahanTanggal = [];
+
+                for ($i = 0; $i < $this->barisTersimpan; $i++) {
+                    $awal = $this->barisAwal[$i] ?? null;
+
+                    if (! $awal) {
+                        continue;
+                    }
+
+                    $now = $this->gridRows[$i] ?? [];
+
+                    if (($awal['d_start'] ?? null) != ($now['d_start'] ?? null)
+                        || ($awal['d_finish'] ?? null) != ($now['d_finish'] ?? null)) {
+                        $perubahanTanggal[] = [
+                            'original' => $awal,
+                            'd_start' => $now['d_start'] ?? null,
+                            'd_finish' => $now['d_finish'] ?? null,
+                        ];
+                    }
+                }
+
+                if (empty($barisBaru) && empty($this->barisDihapus) && empty($perubahanTanggal)) {
+                    Notification::make()
+                        ->title('Data tidak dirubah.')
+                        ->warning()
+                        ->send();
+
+                    return;
+                }
+
+                $result = app(Pp10Service::class)->applyChanges(
+                    $header,
+                    $barisBaru,
+                    $this->barisDihapus,
+                    $perubahanTanggal,
+                    $this->barisTersimpan,
+                );
+
+                // Muat ulang NIK yang sama: seluruh baris tampil terkunci,
+                // siap menambah baris baru lagi.
+                $this->muatBerdasarkanNik((string) $header['i_emp'], beriNotifikasi: false);
+
+                Notification::make()
+                    ->title('Data PP10 berhasil disimpan')
+                    ->body("{$result['inserted']} baris tersimpan, {$result['deleted']} baris dihapus, {$result['updated']} baris diperbarui.")
+                    ->success()
+                    ->send();
+
+                return;
+            }
+
             $count = app(Pp10Service::class)->createRows($header, $this->gridRows);
 
-            $this->mount();
+            // Muat ulang NIK yang sama: seluruh baris tampil terkunci,
+            // siap menambah baris baru lagi.
+            $this->muatBerdasarkanNik((string) $header['i_emp'], beriNotifikasi: false);
 
             Notification::make()
                 ->title('Data PP10 berhasil disimpan')

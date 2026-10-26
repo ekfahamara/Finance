@@ -10,23 +10,68 @@
         <table class="w-full text-sm">
             <thead class="bg-primary-600 text-white">
                 <tr>
-                    <th class="px-4 py-3 text-left font-semibold">No.</th>
-                    <th class="px-4 py-3 text-left font-semibold">Type</th>
-                    <th class="px-4 py-3 text-right font-semibold">Nilai (IDR)</th>
-                    <th class="px-4 py-3 text-left font-semibold">Tgl Mulai</th>
-                    <th class="px-4 py-3 text-left font-semibold">Tgl Akhir</th>
-                    <th class="px-4 py-3 text-center font-semibold">Aksi</th>
+                    <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">No.</th>
+                    <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Nama Penerima</th>
+                    <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Bank</th>
+                    <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">No. Rekening</th>
+                    <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Type</th>
+                    <th class="px-4 py-3 text-right font-semibold whitespace-nowrap">Nilai (IDR)</th>
+                    <th class="px-4 py-3 text-left font-semibold whitespace-nowrap">Tgl Mulai</th>
+                    <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Tgl Akhir</th>
+                    <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-white/5">
                 @forelse ($gridRows as $i => $row)
-                    <tr class="hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                        <td class="px-4 py-2 font-mono text-gray-500">{{ $i + 1 }}</td>
+                    @php($barisBaru = $nikTerkunci && $i >= $barisTersimpan)
+                    @php($terkunci = $nikTerkunci && $i < $barisTersimpan)
+                    <tr @class([
+                        'hover:bg-gray-50 dark:hover:bg-white/5 transition-colors',
+                        'bg-success-50/60 dark:bg-success-500/10' => $barisBaru,
+                    ])>
+                        <td class="px-4 py-2 font-mono text-gray-500">
+                            {{ $i + 1 }}
+                            @if ($barisBaru)
+                                <span class="ml-1 rounded-md bg-success-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-success-700 dark:bg-success-500/20 dark:text-success-300">
+                                </span>
+                            @endif   
+                        </td>
                         <td class="px-4 py-2">
+                            <input
+                                type="text"
+                                wire:model="gridRows.{{ $i }}.n_emp_pl"
+                                @disabled($terkunci)
+                                maxlength="100"
+                                placeholder="Nama penerima"
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 disabled:opacity-60"
+                            >
+                        </td>
+                        <td class="px-4 py-2">
+                            <input
+                                type="text"
+                                wire:model="gridRows.{{ $i }}.n_bank_pl"
+                                @disabled($terkunci)
+                                maxlength="3"
+                                placeholder="Bank"
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 uppercase disabled:opacity-60"
+                            >
+                        </td>
+                        <td class="px-4 py-2">
+                            <input
+                                type="text"
+                                wire:model="gridRows.{{ $i }}.i_acct_pl"
+                                @disabled($terkunci)
+                                maxlength="20"
+                                placeholder="No. rekening"
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 disabled:opacity-60"
+                            >
+                        </td>
+                       <td class="px-4 py-2">
                             <select
                                 wire:model="gridRows.{{ $i }}.c_type"
-                                @disabled($nikTerkunci)
-                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 disabled:opacity-60"
+                                @disabled($terkunci)
+                                style="min-width: 100px;"
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg pl-3 pr-8 py-2 bg-white dark:bg-gray-900 disabled:opacity-60"
                             >
                                 <option value="">- Pilih -</option>
                                 @foreach (\App\Services\Pp10Service::TYPES as $type)
@@ -38,31 +83,28 @@
                             <input
                                 type="number"
                                 min="0"
-                                step="0.01"
+                                step="100000"
                                 wire:model="gridRows.{{ $i }}.v_emp_prdpay"
-                                @disabled($nikTerkunci)
+                                @disabled($terkunci)
                                 placeholder="0"
-                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 text-right tabular-nums disabled:opacity-60"
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-4 py-2 text-right tabular-nums disabled:opacity-60"
                             >
                         </td>
                         <td class="px-4 py-2">
                             <input
                                 type="date"
                                 wire:model="gridRows.{{ $i }}.d_start"
-                                @disabled($nikTerkunci)
-                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 disabled:opacity-60"
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-4 py-2 disabled:opacity-60"
                             >
                         </td>
                         <td class="px-4 py-2">
                             <input
                                 type="date"
                                 wire:model="gridRows.{{ $i }}.d_finish"
-                                @disabled($nikTerkunci)
-                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-3 py-2 disabled:opacity-60"
+                                class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-4 py-2 disabled:opacity-60"
                             >
                         </td>
                         <td class="px-4 py-2 text-center whitespace-nowrap">
-                            @if (! $nikTerkunci)
                             <x-filament::button
                                 color="success"
                                 size="sm"
@@ -75,16 +117,16 @@
                                 color="danger"
                                 size="sm"
                                 wire:click="hapusBaris({{ $i }})"
+                                wire:confirm="Hapus baris ini?"
                                 type="button"
                             >
                                 -
                             </x-filament::button>
-                            @endif
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-6 py-8 text-center text-gray-500">
+                        <td colspan="9" class="px-6 py-8 text-center text-gray-500">
                             Belum ada baris rincian. Klik + untuk menambah baris.
                         </td>
                     </tr>
