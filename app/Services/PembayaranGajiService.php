@@ -348,30 +348,87 @@ public function createPembayaranGaji(
     /**
      * Memperbarui transaksi pembayaran gaji yang sudah tersimpan (Update sesuai FD Point 34).
      */
-    public function updatePembayaranGaji(string $iInvPayrecpt, array $data, string $username): void
-    {
-        DB::transaction(function () use ($iInvPayrecpt, $data, $username) {
+    
+    
+    public function updatePembayaranGaji(
+        string $iInvPayrecpt,
+        array $data,
+        string $username
+    ): void {
+        DB::transaction(function () use (
+            $iInvPayrecpt,
+            $data,
+            $username
+        ) {
             $cashout = $this->cashoutRepo->findByNoBukti($iInvPayrecpt);
 
             if (! $cashout) {
-                throw new RuntimeException("Transaksi dengan nomor {$iInvPayrecpt} tidak ditemukan untuk diubah.");
+                throw new RuntimeException(
+                    "Transaksi dengan nomor {$iInvPayrecpt} tidak ditemukan untuk diubah."
+                );
             }
 
+            // Update header TMCASHOUT.
             $this->cashoutRepo->update($iInvPayrecpt, [
-                'e_inv_payrecpt' => $data['uraian_pembayaran'] ?? $cashout->e_inv_payrecpt,
-                'c_busassc' => $data['pj_kode'] ?? $cashout->c_busassc,
+                'e_inv_payrecpt' => $data['uraian_pembayaran']
+                    ?? $cashout->e_inv_payrecpt,
+                'c_busassc' => $data['pj_kode']
+                    ?? $cashout->c_busassc,
                 'i_entry' => $username,
                 'd_entry' => now(),
             ]);
 
-            $this->cashoutItemRepo->updateByNoBukti($iInvPayrecpt, [
-                'e_inv_precptitm' => $data['uraian_pembayaran'] ?? 'Pembayaran Gaji',
-                'c_pay' => $data['cara_pembayaran'] ?? 'TRF',
-                'i_bank_acct' => $data['rek_bayar_no'] ?? null,
-                'i_pay_check' => $data['no_giro_cek'] ?? null,
+            logger()->info('UPDATE PEMBAYARAN GAJI - DATA REKENING', [
+            'nomor_bukti' => $iInvPayrecpt,
+            'rek_bayar_no' => $data['rek_bayar_no'] ?? null,
+            'rek_bayar_bank_kode' => $data['rek_bayar_bank_kode'] ?? null,
+            'rek_bayar_jenis_kode' => $data['rek_bayar_jenis_kode'] ?? null,
             ]);
+
+            
+            // Ambil detail transaksi lama sebelum di-update.
+            $itemLama = $this->cashoutItemRepo
+                ->findByNoBukti($iInvPayrecpt)
+                ->first();
+
+            if (! $itemLama) {
+                throw new RuntimeException(
+                    "Detail transaksi {$iInvPayrecpt} tidak ditemukan."
+                );
+            }
+
+            // Update detail TMCASHOUTITEM.
+            $this->cashoutItemRepo->updateByNoBukti($iInvPayrecpt, [
+                'e_inv_precptitm' => $data['uraian_pembayaran']
+                    ?? 'Pembayaran Gaji',
+                'c_pay' => $data['cara_pembayaran'] ?? 'TRF',
+
+                // Rekening dan bank sumber.
+                'c_bank' => $data['rek_bayar_bank_kode']
+                    ?? $itemLama->c_bank,
+                'i_bank_acct' => $data['rek_bayar_no']
+                    ?? $itemLama->i_bank_acct,
+                'c_bank_accttype' => $data['rek_bayar_jenis_kode']
+                    ?? $itemLama->c_bank_accttype,
+                'i_pay_check' => $data['no_giro_cek']
+                    ?? $itemLama->i_pay_check,
+
+                // Pertahankan nilai PON lama jika input kosong.
+                'c_pgm' => filled($data['pon_no'] ?? null)
+                    ? $data['pon_no']
+                    : $itemLama->c_pgm,
+                'c_pgm_sub' => filled($data['pon_sub'] ?? null)
+                    ? $data['pon_sub']
+                    : $itemLama->c_pgm_sub,
+                'c_pgm_ver' => filled($data['pon_seq'] ?? null)
+                    ? $data['pon_seq']
+                    : $itemLama->c_pgm_ver,
+            ]);
+
         });
     }
+
+
 
     /**
      * Menghapus transaksi pembayaran gaji dan mengembalikan status TMEMPSALPAY.

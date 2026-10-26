@@ -36,6 +36,8 @@ class TmempplRepository
                 a.v_emp_prdpay as nilai_potongan
             ')
             ->get();
+    }
+
     public function create(array $data): Tmemppl
     {
         return Tmemppl::query()->create($data);

@@ -49,6 +49,14 @@ class PembayaranGaji extends Page implements HasForms
 
     public bool $showFormNotaTransferModal = false;
 
+    public bool $isEditMode = false;
+
+    public ?string $noBuktiEdit = null;
+
+    public bool $showModalTransaksiSebelumnya = false;
+
+    public string $searchTransaksiSebelumnya = '';
+
     public array $formNotaTransferData = [
         'jenis_transfer' => 'TRA',
         'operator_nik' => '',
@@ -191,7 +199,7 @@ class PembayaranGaji extends Page implements HasForms
     string $kodeBank,
     string $valuta,
     string $kodeJenisRekening
-): void {
+    ): void {
     $this->data['rek_bayar_no'] = $nomorRek;
     $this->data['rek_bayar_nama'] = $namaBank;
     $this->data['rek_bayar_bank_kode'] = $kodeBank;
@@ -199,13 +207,23 @@ class PembayaranGaji extends Page implements HasForms
     $this->data['rek_val'] = $valuta;
     $this->data['bank_tujuan'] = $namaBank;
 
+    // LOG DEBUG
+    logger()->info('PILIH REKENING PEMBAYARAN', [
+        'nomor_rekening' => $nomorRek,
+        'nama_bank' => $namaBank,
+        'kode_bank' => $kodeBank,
+        'valuta' => $valuta,
+        'jenis_rekening' => $kodeJenisRekening,
+        'data_state' => $this->data,
+    ]);
+
     $this->unmountAction();
 
     Notification::make()
         ->title('Rekening sumber terpilih')
         ->success()
         ->send();
-}
+    }
 
     public function pilihGiro(string $noGiro): void
     {
@@ -688,44 +706,62 @@ public function insert(): void
 }
 
 
+   
+    
+    
     public function update(): void
     {
-        $noBukti = $this->data['no_bukti_media'] ?? null;
-
-        if (blank($noBukti)) {
-            Notification::make()->title('Belum ada transaksi pembayaran yang dipilih untuk diperbarui')->warning()->send();
+        if (! $this->isEditMode || blank($this->noBuktiEdit)) {
+            Notification::make()
+                ->title('Pilih transaksi yang akan diperbarui')
+                ->warning()
+                ->send();
 
             return;
         }
 
+        $noBukti = $this->noBuktiEdit;
+
         try {
-            $service = app(PembayaranGajiService::class);
+            // Ambil state terbaru dari komponen form Filament.
+            $state = $this->form->getState();
+
+            // Pertahankan juga state yang tidak memiliki komponen form,
+            // termasuk kode bank dan jenis rekening.
+            $payload = array_merge($this->data ?? [], $state);
+
+            logger()->info('STATE SEBELUM UPDATE PEMBAYARAN', [
+                'nomor_bukti' => $noBukti,
+                'rek_bayar_no' => $payload['rek_bayar_no'] ?? null,
+                'rek_bayar_bank_kode' => $payload['rek_bayar_bank_kode'] ?? null,
+                'rek_bayar_jenis_kode' => $payload['rek_bayar_jenis_kode'] ?? null,
+            ]);
+
             $user = auth()->user();
             $username = $user instanceof User
-                ? $user->name 
+                ? $user->name
                 : 'CASHOUT';
-    {
-        $noBukti = $this->data['no_bukti_media'] ?? null;
 
-        if (blank($noBukti)) {
-            Notification::make()->title('Belum ada transaksi pembayaran yang dipilih untuk diperbarui')->warning()->send();
-
-            return;
-        }
-
-        try {
             $service = app(PembayaranGajiService::class);
-            $user = auth()->user();
-            $username = $user instanceof User ? $user->name : 'CASHOUT';
 
-            $service->updatePembayaranGaji($noBukti, $this->data, $username);
+            $service->updatePembayaranGaji(
+                $noBukti,
+                $payload,
+                $username
+            );
+
+            // Sinkronkan state form setelah berhasil.
+            $this->data = $payload;
 
             Notification::make()
                 ->title('Data Pembayaran Gaji Berhasil Diperbarui')
                 ->body("Transaksi {$noBukti} berhasil diperbarui.")
                 ->success()
                 ->send();
+
         } catch (Throwable $e) {
+            report($e);
+
             Notification::make()
                 ->title('Gagal memperbarui transaksi')
                 ->body($e->getMessage())
@@ -734,21 +770,6 @@ public function insert(): void
         }
     }
 
-            $service->updatePembayaranGaji($noBukti, $this->data, $username);
-
-            Notification::make()
-                ->title('Data Pembayaran Gaji Berhasil Diperbarui')
-                ->body("Transaksi {$noBukti} berhasil diperbarui.")
-                ->success()
-                ->send();
-        } catch (Throwable $e) {
-            Notification::make()
-                ->title('Gagal memperbarui transaksi')
-                ->body($e->getMessage())
-                ->danger()
-                ->send();
-        }
-    }
 
     public function delete(): void
     {
@@ -789,5 +810,157 @@ public function insert(): void
     public function close(): void
     {
         $this->redirect(filament()->getHomeUrl());
+    }
+    
+    public function muatTransaksiLama(string $noBukti): void
+    {
+        $cashoutRepo = app(\App\Repositories\TmCashoutRepository::class);
+        $cashoutItemRepo = app(\App\Repositories\TmCashoutItemRepository::class);
+        $service = app(PembayaranGajiService::class);
+
+        $cashout = $cashoutRepo->findByNoBukti($noBukti);
+
+        if (! $cashout) {
+            Notification::make()
+                ->title('Transaksi tidak ditemukan')
+                ->body("Nomor bukti {$noBukti} tidak ditemukan.")
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $items = $cashoutItemRepo->findByNoBukti($noBukti);
+
+        if ($items->isEmpty()) {
+            Notification::make()
+                ->title('Detail transaksi kosong')
+                ->body("Transaksi {$noBukti} tidak memiliki detail.")
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $itemPertama = $items->first();
+
+        $tglProses = $itemPertama->d_inv
+            ? \Illuminate\Support\Carbon::parse($itemPertama->d_inv)
+                ->format('Y-m-d')
+            : null;
+
+        $referensiGaji = $itemPertama->i_inv_payrecref;
+
+        // Bangun rincian dari transaksi lama sebagai fallback.
+        $rincian = $items->map(fn ($item) => [
+            'unit_org' => $item->c_org_ref ?? $item->c_org_req ?? '-',
+            'nama_unit' => '-',
+            'via' => $item->c_pay ?? '-',
+            'besar_gaji' => 0,
+            'potongan' => 0,
+            'jumlah_dibayar' => (float) (
+                $item->v_inv_payrecpt
+                ?? $item->v_inv
+                ?? $item->v_idr
+                ?? 0
+            ),
+            'i_inv_gaji' => $item->i_inv_payrecref,
+            'c_cost' => $item->c_cost,
+            'c_emp_payloc' => $item->c_inv_pay,
+        ])->values()->all();
+
+        // Jika referensi tersedia, coba ambil rincian sumber gaji.
+        if ($tglProses && filled($referensiGaji)) {
+            $rincianSumber = $service->getRincianGaji(
+                $tglProses,
+                'BNI'
+            );
+
+            $rincianTerpilih = $rincianSumber
+                ->filter(fn ($row) =>
+                    (string) $row->i_inv_gaji === (string) $referensiGaji
+                )
+                ->map(fn ($row) => [
+                    'unit_org' => $row->unit_org,
+                    'nama_unit' => $row->nama_unit,
+                    'via' => $row->via,
+                    'besar_gaji' => (float) $row->besar_gaji,
+                    'potongan' => (float) $row->potongan,
+                    'jumlah_dibayar' => (float) $row->jumlah_dibayar,
+                    'i_inv_gaji' => $row->i_inv_gaji,
+                    'c_cost' => $row->c_cost,
+                    'c_emp_payloc' => $row->c_emp_payloc,
+                ])
+                ->values()
+                ->all();
+
+            if (! empty($rincianTerpilih)) {
+                $rincian = $rincianTerpilih;
+            }
+        }
+
+        $this->isEditMode = true;
+        $this->noBuktiEdit = $cashout->i_inv_payrecpt;
+        $this->rincianGaji = $rincian;
+
+        $this->form->fill(array_merge($this->data ?? [], [
+            'no_bukti_media' => $cashout->i_inv_payrecpt,
+            'tgl_bukti_media' => $cashout->d_inv_payrecpt
+                ? \Illuminate\Support\Carbon::parse(
+                    $cashout->d_inv_payrecpt
+                )->format('Y-m-d')
+                : null,
+            'tgl_proses' => $tglProses,
+            'nomor_bukti' => $itemPertama->i_inv_payckbglc,
+            'bank_kode' => $itemPertama->c_bank,
+            'uraian_pembayaran' => $cashout->e_inv_payrecpt,
+            'pj_kode' => $cashout->c_busassc,
+            'cara_pembayaran' => $itemPertama->c_pay,
+            'rek_bayar_no' => $itemPertama->i_bank_acct,
+            'no_giro_cek' => $itemPertama->i_pay_check,
+            'rek_val' => $cashout->c_cy_acct,
+            'rek_bayar_bank_kode' => $itemPertama->c_bank,
+            'rek_bayar_jenis_kode' => $itemPertama->c_bank_accttype,
+        ]));
+
+        $this->showModalTransaksiSebelumnya = false;
+        
+        Notification::make()
+            ->title('Transaksi berhasil dimuat')
+            ->body("Transaksi {$noBukti} siap diperiksa.")
+            ->success()
+            ->send();
+    }
+
+    public function bukaModalTransaksiSebelumnya(): void
+    {
+        $this->searchTransaksiSebelumnya = '';
+        $this->showModalTransaksiSebelumnya = true;
+    }
+
+    public function getDaftarTransaksiSebelumnya()
+    {
+        $query = \App\Models\TmCashout::query()
+            ->select([
+                'i_inv_payrecpt',
+                'd_inv_payrecpt',
+                'e_inv_payrecpt',
+                'v_inv_payrecpt',
+            ]);
+
+        if (filled($this->searchTransaksiSebelumnya)) {
+            $search = trim($this->searchTransaksiSebelumnya);
+
+            $query->where(function ($q) use ($search) {
+                $q->where('i_inv_payrecpt', 'like', "%{$search}%")
+                    ->orWhere('e_inv_payrecpt', 'like', "%{$search}%");
+            });
+        }
+
+        return $query
+            ->orderByDesc('d_inv_payrecpt')
+            ->orderByDesc('i_inv_payrecpt')
+            ->limit(100)
+            ->get();
     }
 }
