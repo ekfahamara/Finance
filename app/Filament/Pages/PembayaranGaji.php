@@ -18,6 +18,7 @@ use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Filament\Schemas\Components\View;
 use Livewire\Attributes\On;
 use Throwable;
 use UnitEnum;
@@ -304,6 +305,7 @@ class PembayaranGaji extends Page implements HasForms
                                     ]),
                             ]),
 
+                        
                         Section::make('Tgl Bukti Media')
                             ->columnSpan(5)
                             ->extraAttributes(['class' => 'h-full flex flex-col'])
@@ -325,6 +327,9 @@ class PembayaranGaji extends Page implements HasForms
                                             ->disabled()
                                             ->columnSpan(2),
                                     ]),
+
+                                View::make('filament.pages.partials.modal-transaksi-sebelumnya')
+                                    ->columnSpanFull(),
                             ]),
                     ]),
 
@@ -340,27 +345,27 @@ class PembayaranGaji extends Page implements HasForms
                             ->columnSpan(6)
                             ->extraAttributes(['class' => 'h-full flex flex-col'])
                             ->schema([
-
-                                Grid::make(2)
+ 
+                                Grid::make(12)
                                     ->schema([
                                         TextInput::make('pon_no')
                                             ->label('Program')
-                                            ->columnSpan(1),
+                                            ->columnSpan(4),
 
                                         TextInput::make('pon_seq')
                                             ->label('Sub')
-                                            ->columnSpan(1),
+                                            ->columnSpan(4),
+
+                                        TextInput::make('pon_sub')
+                                            ->label('Versi')
+                                            ->columnSpan(4),
                                     ]),
 
                                 Grid::make(4)
                                     ->schema([
-                                        TextInput::make('pon_sub')
-                                            ->label('Versi')
-                                            ->columnSpan(1),
-
                                         TextInput::make('pon_ket')
                                             ->label('Nama Project')
-                                            ->columnSpan(3)
+                                            ->columnSpan(4)
                                             ->suffixAction(
                                                 Action::make('cariPon')
                                                     ->icon('heroicon-o-magnifying-glass')
@@ -370,7 +375,9 @@ class PembayaranGaji extends Page implements HasForms
                                                         'pons' => $service->getLookupPon(),
                                                     ]))
                                                     ->modalSubmitAction(false)
-                                                    ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                                    ->modalCancelAction(
+                                                        Action::make('tutup')->label('Tutup')->color('gray')
+                                                    ),
                                             ),
                                     ]),
 
@@ -851,6 +858,29 @@ public function insert(): void
 
         $referensiGaji = $itemPertama->i_inv_payrecref;
 
+        $bankGaji = $tglProses && filled($referensiGaji)
+        ? $service->getBankGajiByReferensi(
+            $tglProses,
+            $referensiGaji,
+            $noBukti
+        )
+        : null;
+
+        if (blank($bankGaji)) {
+            Notification::make()
+                ->title('Bank gaji tidak ditemukan')
+                ->body('Referensi transaksi tidak cocok dengan data bukti gaji.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        $rincianSumber = $service->getRincianGaji(
+            $tglProses,
+            $bankGaji
+        );
+
         // Bangun rincian dari transaksi lama sebagai fallback.
         $rincian = $items->map(fn ($item) => [
             'unit_org' => $item->c_org_ref ?? $item->c_org_req ?? '-',
@@ -870,10 +900,10 @@ public function insert(): void
         ])->values()->all();
 
         // Jika referensi tersedia, coba ambil rincian sumber gaji.
-        if ($tglProses && filled($referensiGaji)) {
+        if ($tglProses && filled($referensiGaji) && filled($bankGaji)) {
             $rincianSumber = $service->getRincianGaji(
                 $tglProses,
-                'BNI'
+                $bankGaji
             );
 
             $rincianTerpilih = $rincianSumber
@@ -903,6 +933,29 @@ public function insert(): void
         $this->noBuktiEdit = $cashout->i_inv_payrecpt;
         $this->rincianGaji = $rincian;
 
+        // Ambil nama project berdasarkan kode PON transaksi lama
+        // Coba pencocokan normal terlebih dahulu, lalu pencocokan terbalik
+        $ponQuery = \App\Models\Vpon::query()
+            ->where('c_pgm', $itemPertama->c_pgm);
+
+        $namaProject = (clone $ponQuery)
+            ->where('c_pgm_sub', $itemPertama->c_pgm_sub)
+            ->where('c_pgm_ver', $itemPertama->c_pgm_ver)
+            ->value('e_pgm');
+
+        if (blank($namaProject)) {
+            $namaProject = (clone $ponQuery)
+                ->where('c_pgm_sub', $itemPertama->c_pgm_ver)
+                ->where('c_pgm_ver', $itemPertama->c_pgm_sub)
+                ->value('e_pgm');
+        }
+
+        // Ambil data rekening dari transaksi yang dipilih
+        $rekening = \App\Models\Tmcoh::query()
+            ->where('i_bank_acct', $itemPertama->i_bank_acct)
+            ->where('c_bank', $itemPertama->c_bank)
+            ->first();
+
         $this->form->fill(array_merge($this->data ?? [], [
             'no_bukti_media' => $cashout->i_inv_payrecpt,
             'tgl_bukti_media' => $cashout->d_inv_payrecpt
@@ -912,19 +965,50 @@ public function insert(): void
                 : null,
             'tgl_proses' => $tglProses,
             'nomor_bukti' => $itemPertama->i_inv_payckbglc,
-            'bank_kode' => $itemPertama->c_bank,
+            'bank_kode' => $bankGaji,
+            'bank_nama' => Trbank::query()
+                ->where('c_bank', $bankGaji)
+                ->value('n_bank') ?? $bankGaji,
             'uraian_pembayaran' => $cashout->e_inv_payrecpt,
             'pj_kode' => $cashout->c_busassc,
             'cara_pembayaran' => $itemPertama->c_pay,
-            'rek_bayar_no' => $itemPertama->i_bank_acct,
+
+            // Project No. (PON)
+            'pon_no' => $itemPertama->c_pgm ?? '',
+            'pon_seq' => $itemPertama->c_pgm_ver ?? '',
+            'pon_sub' => $itemPertama->c_pgm_sub ?? '',
+            'pon_ket' => $namaProject ?? '',
+
+            // Rekening sumber pembayaran
+            'rek_bayar_no' => $itemPertama->i_bank_acct ?? '',
+            'rek_bayar_nama' => $rekening
+                ? (\App\Models\Trbank::query()
+                    ->where('c_bank', $rekening->c_bank)
+                    ->value('n_bank') ?? '')
+                : '',
+
+            // Nama rekening dan bank tujuan akan diisi dari lookup rekening
+            'bank_tujuan' => \App\Models\Trbank::query()
+                ->where('c_bank', $itemPertama->c_bank)
+                ->value('n_bank') ?? '',
+
+            // Rekening pembayaran
             'no_giro_cek' => $itemPertama->i_pay_check,
-            'rek_val' => $cashout->c_cy_acct,
+            'rek_val' => $cashout->c_cy_acct ?? 'IDR',
             'rek_bayar_bank_kode' => $itemPertama->c_bank,
             'rek_bayar_jenis_kode' => $itemPertama->c_bank_accttype,
+
         ]));
 
+        $this->data['bank_kode'] = $bankGaji;
+        $this->data['bank_nama'] = Trbank::query()
+            ->where('c_bank', $bankGaji)
+            ->value('n_bank') ?? $bankGaji;
         $this->showModalTransaksiSebelumnya = false;
         
+        // Tutup modal daftar transaksi setelah transaksi dipilih.
+        $this->dispatch('close-modal', id: 'modal-transaksi-sebelumnya');
+
         Notification::make()
             ->title('Transaksi berhasil dimuat')
             ->body("Transaksi {$noBukti} siap diperiksa.")

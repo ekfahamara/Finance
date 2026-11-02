@@ -505,5 +505,34 @@ public function updateStatusBayar(
                 $lokasiBayar,
             ]
         );
+    } 
+
+    public function getBankGajiByReferensi(
+        string $tglProsesGaji,
+        string $referensiGaji,
+        string $noBuktiMedia
+    ): ?string {
+        $banks = Tmempsalpay::query()
+            ->whereDate('d_proc_gaji', $tglProsesGaji)
+            ->where('i_inv_gaji', $referensiGaji)
+            ->where('i_inv_payrecpt', $noBuktiMedia)
+            ->distinct()
+            ->pluck('c_bank_gaji')
+            ->filter()
+            ->values();
+
+        if ($banks->count() !== 1) {
+            logger()->warning('Bank gaji tidak ditemukan atau ambigu saat memuat transaksi', [
+                'tanggal_proses' => $tglProsesGaji,
+                'referensi_gaji' => $referensiGaji,
+                'no_bukti_media' => $noBuktiMedia,
+                'daftar_bank' => $banks->all(),
+            ]);
+
+            return null;
+        }
+
+        return (string) $banks->first();
     }
+
 }

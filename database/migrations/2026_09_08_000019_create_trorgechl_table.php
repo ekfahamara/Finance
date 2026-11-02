@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('trorgechl', function (Blueprint $table) {
-            $table->string('c_org_echl', 2)->unique();
+            $table->string('c_org_echl', 10)->unique();
             $table->string('e_org_echl', 100);
 
             $table->index('c_org_echl');

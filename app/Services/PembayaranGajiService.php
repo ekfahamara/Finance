@@ -446,4 +446,16 @@ public function createPembayaranGaji(
             $this->cashoutRepo->delete($iInvPayrecpt);
         });
     }
+
+    public function getBankGajiByReferensi(
+        string $tglProsesGaji,
+        string $referensiGaji,
+        string $noBuktiMedia
+    ): ?string {
+        return $this->tmempsalpayRepo->getBankGajiByReferensi(
+            $tglProsesGaji,
+            $referensiGaji,
+            $noBuktiMedia
+        );
+    }
 }

@@ -58,6 +58,14 @@ final class GeneratePembayaranGajiPdfAction
             $totalPembayaran = $totalBayar;
         }
 
+        // Pecah rincian menjadi maksimal 10 baris per halaman.
+        $pages = array_chunk($rows, 10);
+
+        // Tetap tampilkan total dan tanda tangan jika tidak ada rincian.
+        if (empty($pages)) {
+            $pages = [[]];
+        }
+
         $jenisLabel = ($formNotaTransfer['jenis_transfer'] ?? 'TRA') === 'TRA'
             ? 'TRA (Kawat / Cable Transfer)'
             : 'TRB (Surat / Mail Transfer)';
@@ -101,14 +109,17 @@ final class GeneratePembayaranGajiPdfAction
             preg_replace('/[^A-Za-z0-9]+/', '', (string) $noBuktiMedia) ?: 'DRAFT'
         );
 
+        $total = [
+            'besar_gaji' => $totalBesar,
+            'potongan' => $totalPotongan,
+            'jumlah_dibayar' => $totalPembayaran,
+        ];
+
         $pdfContent = Pdf::loadView('pdf.pembayaran-gaji', [
             'info' => $info,
             'rows' => $rows,
-            'total' => [
-                'besar_gaji' => $totalBesar,
-                'potongan' => $totalPotongan,
-                'jumlah_dibayar' => $totalPembayaran,
-            ],
+            'pages' => $pages,
+            'total' => $total,
         ])
             ->setPaper('a4', 'portrait')
             ->output();
@@ -117,11 +128,7 @@ final class GeneratePembayaranGajiPdfAction
             'judul' => $info['judul'],
             'info' => $info,
             'rows' => $rows,
-            'total' => [
-                'besar_gaji' => $totalBesar,
-                'potongan' => $totalPotongan,
-                'jumlah_dibayar' => $totalPembayaran,
-            ],
+            'total' => $total,
             'filename' => $filename,
             'pdf' => $pdfContent,
         ];
