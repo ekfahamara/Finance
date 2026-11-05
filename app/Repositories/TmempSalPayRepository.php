@@ -511,4 +511,40 @@ class TmempSalPayRepository
             ]
         );
     }
+
+    /**
+     * Daftar kode COA (c_cost) unik untuk judul Rekapitulasi.
+     * Kolom nomor bukti di TMEMPSALPAY adalah i_inv_gaji.
+     *
+     * @return array<int, string>
+     */
+    public function findDistinctCostCodes(
+        string $tanggalProsesGaji,
+        ?string $nomorBukti = null,
+        ?string $bankKas = null,
+        ?string $lokasi = null,
+    ): array {
+        return Tmempsalpay::query()
+            ->select('c_cost')
+            ->whereDate('d_proc_gaji', $tanggalProsesGaji)
+            ->when(
+                filled($nomorBukti),
+                fn ($query) => $query->where('i_inv_gaji', 'like', $nomorBukti)
+            )
+            ->when(
+                filled($bankKas),
+                fn ($query) => $query->where('c_bank_gaji', 'like', $bankKas)
+            )
+            ->when(
+                filled($lokasi),
+                fn ($query) => $query->where('c_emp_payloc', 'like', $lokasi)
+            )
+            ->distinct()
+            ->pluck('c_cost')
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
 }

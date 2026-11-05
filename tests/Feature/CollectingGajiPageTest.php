@@ -192,10 +192,13 @@ test('print opens modal and populates otorisator and originator', function () {
         ->assertDispatched('open-modal', id: 'print-transaksi-gaji')
         ->assertSet('daftarOtorisator', fn ($list) => count($list) > 0)
         ->assertSet('daftarOriginator', fn ($list) => count($list) > 0)
+        ->assertSet('daftarDisetujui', fn ($list) => count($list) > 0)
         ->call('pilihOtorisator', '140300', 'LUKMAN FAUJI')
         ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
+        ->call('pilihDisetujui', '160001', 'DIREKTUR UTAMA')
         ->assertSet('otorisatorNIK', '140300')
         ->assertSet('originatorNIK', '150155')
+        ->assertSet('disetujuiNIK', '160001')
         ->assertSet('previewUrl', null);
 });
 
@@ -209,6 +212,7 @@ test('konfirmasiCetak membuka modal preview terpisah dan menutup form', function
         ->call('print')
         ->call('pilihOtorisator', '140300', 'LUKMAN FAUJI')
         ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
+        ->call('pilihDisetujui', '160001', 'DIREKTUR UTAMA')
         ->call('konfirmasiCetak')
         ->assertDispatched('close-modal', id: 'print-transaksi-gaji')
         ->assertDispatched('open-modal', id: 'preview-pdf-gaji')
@@ -228,6 +232,7 @@ test('tutupPreview menutup modal preview dan membersihkan state', function () {
         ->call('print')
         ->call('pilihOtorisator', '140300', 'LUKMAN FAUJI')
         ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
+        ->call('pilihDisetujui', '160001', 'DIREKTUR UTAMA')
         ->call('konfirmasiCetak')
         ->assertSet('previewUrl', fn ($url) => filled($url))
         ->call('tutupPreview')
@@ -248,6 +253,7 @@ test('kembaliKePilihan menutup preview dan membuka kembali form', function () {
         ->call('print')
         ->call('pilihOtorisator', '140300', 'LUKMAN FAUJI')
         ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
+        ->call('pilihDisetujui', '160001', 'DIREKTUR UTAMA')
         ->call('konfirmasiCetak')
         ->call('kembaliKePilihan')
         ->assertDispatched('close-modal', id: 'preview-pdf-gaji')
@@ -267,6 +273,7 @@ test('perubahan filter menghapus preview basi', function () {
         ->call('print')
         ->call('pilihOtorisator', '140300', 'LUKMAN FAUJI')
         ->call('pilihOriginator', '150155', 'EKY SANDRA Y')
+        ->call('pilihDisetujui', '160001', 'DIREKTUR UTAMA')
         ->call('konfirmasiCetak')
         ->assertSet('previewUrl', fn ($url) => filled($url))
         ->set('bankKas', 'BRI')
@@ -435,7 +442,8 @@ test('preview pdf route menyajikan pdf bertoken dan menolak tanpa token', functi
         'LUKMAN FAUJI',
         '150155',
         'EKY SANDRA Y',
-        $service->getOtorisator(),
+        '160001',
+        'DIREKTUR UTAMA',
     );
 
     $token = $preview['token'];

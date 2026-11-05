@@ -46,6 +46,24 @@ class TmempplRepository
     }
 
     /**
+     * Tipe potongan yang tersedia di TMEMPPL untuk dropdown popup.
+     *
+     * @return Collection<int, string>
+     */
+    public function findDistinctTypes(): Collection
+    {
+        return Tmemppl::query()
+            ->select('c_type')
+            ->distinct()
+            ->orderBy('c_type')
+            ->pluck('c_type')
+            ->map(fn ($value): string => strtoupper(trim((string) $value)))
+            ->filter()
+            ->unique()
+            ->values();
+    }
+
+    /**
      * Simpan satu baris TMEMPPL baru.
      */
     public function create(array $data): Tmemppl

@@ -1,7 +1,8 @@
 {{--
     Baris potongan dikirim Livewire dari TMEMPPL join TPRRMEMPII.
-    Alpine hanya merender tabel dan menghapus baris secara lokal;
-    sumber kebenaran tetap database (baris kembali saat data dimuat ulang).
+    Penghapusan baris (tombol minus) dan penyimpanan tombol OK keduanya
+    jalan di sisi server (hapusBarisPotongan / okPotonganKaryawan);
+    Alpine hanya merender ulang daftar dari sumber kebenaran database.
 --}}
 <div
     wire:key="data-potongan-karyawan-{{ $potonganKey }}-{{ md5(json_encode($daftarPotongan)) }}"
@@ -20,9 +21,9 @@
 
         <x-filament::input.wrapper>
             <x-filament::input.select wire:model.live="tipePotongan" class="h-10">
-                <option value="GAJI">GAJI</option>
-                <option value="THR">THR</option>
-                <option value="PENDIDIKAN">PENDIDIKAN</option>
+                @foreach ($tipePotonganOptions as $tipe)
+                    <option value="{{ $tipe }}">{{ $tipe }}</option>
+                @endforeach
             </x-filament::input.select>
         </x-filament::input.wrapper>
     </div>
@@ -56,7 +57,7 @@
                         <td class="px-3 py-3 text-center">
                             <button
                                 type="button"
-                                x-on:click="rows.splice(index, 1)"
+                                x-on:click="$wire.hapusBarisPotongan(index)"
                                 title="Hapus baris"
                                 class="inline-flex items-center justify-center rounded-lg border border-red-300 px-2 py-2 text-red-500 transition hover:bg-red-50 dark:border-red-500/30 dark:hover:bg-red-500/10"
                             >
@@ -79,7 +80,7 @@
         <span class="text-sm text-gray-500 dark:text-gray-400" x-text="rows.length + ' data potongan'"></span>
 
         <div class="flex justify-end gap-2">
-            <x-filament::button color="primary" x-on:click="$wire.okPotonganKaryawan(rows.length)">
+            <x-filament::button color="primary" x-on:click="$wire.okPotonganKaryawan()">
                 OK
             </x-filament::button>
 
