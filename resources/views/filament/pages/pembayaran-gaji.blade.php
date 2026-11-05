@@ -70,7 +70,7 @@
                 icon="heroicon-o-pencil-square"
                 wire:click="update"
                 type="button"
-                :disabled="empty($rincianGaji)"
+                :disabled="empty($rincianGaji) && !($isEditMode ?? false)"
             >
                 Update
             </x-filament::button>
@@ -102,10 +102,9 @@
             >
                 Close
             </x-filament::button>
-
         </div>
     </div>
-
+     
     {{-- Modal List Bukti Gaji Livewire --}}
     <livewire:list-bukti-gaji />
 

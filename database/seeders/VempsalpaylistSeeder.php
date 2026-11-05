@@ -26,6 +26,10 @@ class VempsalpaylistSeeder extends Seeder
             if (count($data) < 10) {
                 continue;
             }
+        // Hanya import data BCA.
+            if (strtoupper(trim($data[1])) !== 'BCA') {
+                continue;
+            }
 
             $rows[] = [
                 'd_proc_gaji' => Carbon::parse($data[0])->toDateString(),

@@ -23,7 +23,6 @@ class TmempsalpaySeeder extends Seeder
             return;
         }
 
-        Tmempsalpay::query()->truncate();
 
         $handle = fopen($path, 'r');
 
@@ -47,6 +46,11 @@ class TmempsalpaySeeder extends Seeder
             }
 
             if (trim($data[0]) === '') {
+                continue;
+            }
+
+            // Hanya import data BCA.
+            if (strtoupper(trim($data[3])) !== 'BCA') {
                 continue;
             }
 
