@@ -25,16 +25,24 @@
                 @forelse ($gridRows as $i => $row)
                     @php($barisBaru = $nikTerkunci && $i >= $barisTersimpan)
                     @php($terkunci = $nikTerkunci && $i < $barisTersimpan)
+                    @php($nonaktif = $terkunci && in_array(\App\Services\Pp10Service::snapshotKey($row), $barisNonaktif, true))
                     <tr @class([
                         'hover:bg-gray-50 dark:hover:bg-white/5 transition-colors',
                         'bg-success-50/60 dark:bg-success-500/10' => $barisBaru,
+                        'bg-warning-50/70 dark:bg-warning-500/10' => $nonaktif,
                     ])>
                         <td class="px-4 py-2 font-mono text-gray-500">
                             {{ $i + 1 }}
                             @if ($barisBaru)
                                 <span class="ml-1 rounded-md bg-success-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-success-700 dark:bg-success-500/20 dark:text-success-300">
+                                
                                 </span>
-                            @endif   
+                            @endif
+                            @if ($nonaktif)
+                                <span class="ml-1 rounded-md bg-warning-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-warning-700 dark:bg-warning-500/20 dark:text-warning-300">
+                                    NONAKTIF
+                                </span>
+                            @endif
                         </td>
                         <td class="px-4 py-2">
                             <input
@@ -79,7 +87,7 @@
                                 @endforeach
                             </select>
                         </td>
-                        <td class="px-4 py-2">
+                        <td class="px-2 py-2">
                             <input
                                 type="number"
                                 min="0"
@@ -94,6 +102,7 @@
                             <input
                                 type="date"
                                 wire:model="gridRows.{{ $i }}.d_start"
+                                @disabled($nonaktif)
                                 class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-4 py-2 disabled:opacity-60"
                             >
                         </td>
@@ -101,6 +110,7 @@
                             <input
                                 type="date"
                                 wire:model="gridRows.{{ $i }}.d_finish"
+                                @disabled($nonaktif)
                                 class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg px-4 py-2 disabled:opacity-60"
                             >
                         </td>

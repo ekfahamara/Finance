@@ -6,6 +6,7 @@ use App\Models\Tmemppl;
 use App\Models\Tprrmempii;
 use App\Repositories\TmempplRepository;
 use App\Repositories\TprrmempiiRepository;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -95,17 +96,20 @@ class Pp10Service
     /**
      * Terapkan perubahan pada data tersimpan milik satu NIK:
      * perbarui tanggal, hapus baris yang ditandai, lalu simpan baris baru
-     * (satu transaksi).
+     * (satu transaksi). Bentrok tanggal antarbaris dengan tipe yang sama
+     * diselesaikan otomatis: bentrok sebagian memotong baris tersimpan,
+     * containment menandai baris tersimpan sebagai nonaktif.
      *
      * @param  array<string, mixed>  $header
      * @param  array<int, array<string, mixed>>  $newRows
      * @param  array<int, array<string, mixed>>  $deletedRows
      * @param  array<int, array{original: array<string, mixed>, d_start: mixed, d_finish: mixed}>  $tanggalUpdates
-     * @return array{inserted: int, deleted: int, updated: int}
+     * @param  array<int, string>  $nonaktif  key snapshot baris tersimpan yang sudah nonaktif
+     * @return array{inserted: int, deleted: int, updated: int, catatan: array<int, string>, nonaktif: array<int, string>}
      */
-    public function applyChanges(array $header, array $newRows, array $deletedRows, array $tanggalUpdates = [], int $nomorAwal = 0): array
+    public function applyChanges(array $header, array $newRows, array $deletedRows, array $tanggalUpdates = [], int $nomorAwal = 0, array $nonaktif = []): array
     {
-        return DB::transaction(function () use ($header, $newRows, $deletedRows, $tanggalUpdates, $nomorAwal) {
+        return DB::transaction(function () use ($header, $newRows, $deletedRows, $tanggalUpdates, $nomorAwal, $nonaktif) {
             $nik = (string) ($header['i_emp'] ?? '');
 
             foreach ($tanggalUpdates as $index => $item) {
@@ -118,6 +122,8 @@ class Pp10Service
                 );
             }
 
+            $hasil = $this->resolveOverlaps($nik, $newRows, $deletedRows, $tanggalUpdates, $nonaktif);
+
             $deleted = 0;
 
             foreach ($deletedRows as $row) {
@@ -126,7 +132,7 @@ class Pp10Service
 
             $updated = 0;
 
-            foreach ($tanggalUpdates as $item) {
+            foreach ($hasil['tanggalUpdates'] as $item) {
                 $updated += $this->tmempplRepo->updateTanggalBySnapshot(
                     $nik,
                     $item['original'],
@@ -139,8 +145,254 @@ class Pp10Service
                 ? 0
                 : $this->createRows($header, $newRows, $nomorAwal);
 
-            return ['inserted' => $inserted, 'deleted' => $deleted, 'updated' => $updated];
+            return [
+                'inserted' => $inserted,
+                'deleted' => $deleted,
+                'updated' => $updated,
+                'catatan' => $hasil['catatan'],
+                'nonaktif' => $hasil['nonaktif'],
+            ];
         });
+    }
+
+    /**
+     * Deteksi bentrok rentang tanggal antarbaris dengan c_type yang sama
+     * milik satu NIK. Baris baru (atau baris tersimpan yang tanggalnya
+     * diedit) selalu menang atas baris tersimpan lain:
+     * - bentrok sebagian  : d_start/d_finish baris tersimpan dipotong;
+     * - containment       : baris tersimpan ditandai nonaktif (tanggal tetap).
+     *
+     * @param  array<int, array<string, mixed>>  $newRows
+     * @param  array<int, array<string, mixed>>  $deletedRows
+     * @param  array<int, array{original: array<string, mixed>, d_start: mixed, d_finish: mixed}>  $tanggalUpdates
+     * @param  array<int, string>  $nonaktif
+     * @return array{tanggalUpdates: array<int, array{original: array<string, mixed>, d_start: string, d_finish: string}>, nonaktif: array<int, string>, catatan: array<int, string>}
+     */
+    protected function resolveOverlaps(
+        string $nik,
+        array $newRows,
+        array $deletedRows,
+        array $tanggalUpdates,
+        array $nonaktif,
+    ): array {
+        $kosong = ['tanggalUpdates' => [], 'nonaktif' => [], 'catatan' => []];
+
+        if (trim($nik) === '') {
+            return $kosong;
+        }
+
+        $hapusKeys = array_map(
+            fn ($row) => self::snapshotKey($row),
+            $deletedRows
+        );
+
+        $nonaktifKeys = array_values(array_unique($nonaktif));
+
+        /** @var array<string, array{original: array<string, mixed>, d_start: string, d_finish: string, diedit: bool}> $tersimpan */
+        $tersimpan = [];
+
+        foreach ($this->tmempplRepo->getByNik($nik) as $row) {
+            $grid = self::mapRowToGrid($row);
+            $key = self::snapshotKey($grid);
+
+            if (in_array($key, $hapusKeys, true) || in_array($key, $nonaktifKeys, true)) {
+                continue;
+            }
+
+            $tersimpan[$key] = [
+                'original' => $grid,
+                'd_start' => (string) ($grid['d_start'] ?? ''),
+                'd_finish' => (string) ($grid['d_finish'] ?? ''),
+                'diedit' => false,
+            ];
+        }
+
+        // Terapkan perubahan tanggal dari user sebelum pengecekan bentrok.
+        foreach ($tanggalUpdates as $item) {
+            $key = self::snapshotKey($item['original']);
+
+            if (! isset($tersimpan[$key])) {
+                continue;
+            }
+
+            $tersimpan[$key]['d_start'] = (string) ($item['d_start'] ?? '');
+            $tersimpan[$key]['d_finish'] = (string) ($item['d_finish'] ?? '');
+            $tersimpan[$key]['diedit'] = true;
+        }
+
+        $catatan = [];
+        $nonaktifBaru = [];
+
+        // Urutan pemenang: baris tersimpan yang diedit, lalu baris baru.
+        $incoming = [];
+
+        foreach ($tersimpan as $key => $item) {
+            if (! $item['diedit']) {
+                continue;
+            }
+
+            $incoming[] = [
+                'key' => $key,
+                'c_type' => (string) ($item['original']['c_type'] ?? ''),
+                'd_start' => $item['d_start'],
+                'd_finish' => $item['d_finish'],
+            ];
+        }
+
+        foreach ($newRows as $row) {
+            $incoming[] = [
+                'key' => null,
+                'c_type' => (string) ($row['c_type'] ?? ''),
+                'd_start' => (string) ($row['d_start'] ?? ''),
+                'd_finish' => (string) ($row['d_finish'] ?? ''),
+            ];
+        }
+
+        foreach ($incoming as $menang) {
+            $menangMulai = self::tanggal($menang['d_start']);
+            $menangAkhir = self::tanggal($menang['d_finish']);
+
+            if (! $menangMulai || ! $menangAkhir) {
+                continue;
+            }
+
+            foreach ($tersimpan as $key => &$kalah) {
+                if ($key === $menang['key'] || $kalah['original']['c_type'] !== $menang['c_type']) {
+                    continue;
+                }
+
+                if (in_array($key, $nonaktifBaru, true)) {
+                    continue;
+                }
+
+                $kalahMulai = self::tanggal($kalah['d_start']);
+                $kalahAkhir = self::tanggal($kalah['d_finish']);
+
+                if (! $kalahMulai || ! $kalahAkhir) {
+                    continue;
+                }
+
+                if (! self::beririsan($menangMulai, $menangAkhir, $kalahMulai, $kalahAkhir)) {
+                    continue;
+                }
+
+                if ($menangMulai->greaterThan($kalahMulai) && $menangAkhir->greaterThanOrEqualTo($kalahAkhir)) {
+                    $akhirLama = $kalah['d_finish'];
+                    $kalah['d_finish'] = $menangMulai->copy()->subDay()->toDateString();
+
+                    $catatan[] = sprintf(
+                        '%s %s s.d. %s: tanggal akhir diubah menjadi %s (duplikat dengan %s %s s.d. %s).',
+                        $kalah['original']['c_type'],
+                        self::formatTanggal($kalah['d_start']),
+                        self::formatTanggal($akhirLama),
+                        self::formatTanggal($kalah['d_finish']),
+                        $menang['c_type'],
+                        self::formatTanggal($menang['d_start']),
+                        self::formatTanggal($menang['d_finish']),
+                    );
+
+                    continue;
+                }
+
+                if ($menangAkhir->lessThan($kalahAkhir) && $menangMulai->lessThanOrEqualTo($kalahMulai)) {
+                    $awalLama = $kalah['d_start'];
+                    $kalah['d_start'] = $menangAkhir->copy()->addDay()->toDateString();
+
+                    $catatan[] = sprintf(
+                        '%s %s s.d. %s: tanggal mulai diubah menjadi %s (bentrok  dengan %s %s s.d. %s).',
+                        $kalah['original']['c_type'],
+                        self::formatTanggal($awalLama),
+                        self::formatTanggal($kalah['d_finish']),
+                        self::formatTanggal($kalah['d_start']),
+                        $menang['c_type'],
+                        self::formatTanggal($menang['d_start']),
+                        self::formatTanggal($menang['d_finish']),
+                    );
+
+                    continue;
+                }
+
+                $nonaktifBaru[] = $key;
+
+                $catatan[] = sprintf(
+                    '%s %s s.d. %s: ditandai nonaktif (tertimpa %s %s s.d. %s).',
+                    $kalah['original']['c_type'],
+                    self::formatTanggal($kalah['d_start']),
+                    self::formatTanggal($kalah['d_finish']),
+                    $menang['c_type'],
+                    self::formatTanggal($menang['d_start']),
+                    self::formatTanggal($menang['d_finish']),
+                );
+            }
+            unset($kalah);
+        }
+
+        $updates = [];
+
+        foreach ($tersimpan as $key => $item) {
+            if (in_array($key, $nonaktifBaru, true)) {
+                continue;
+            }
+
+            $asliMulai = substr((string) ($item['original']['d_start'] ?? ''), 0, 10);
+            $asliAkhir = substr((string) ($item['original']['d_finish'] ?? ''), 0, 10);
+
+            if ($item['d_start'] === $asliMulai && $item['d_finish'] === $asliAkhir) {
+                continue;
+            }
+
+            $updates[] = [
+                'original' => $item['original'],
+                'd_start' => $item['d_start'],
+                'd_finish' => $item['d_finish'],
+            ];
+        }
+
+        return [
+            'tanggalUpdates' => $updates,
+            'nonaktif' => $nonaktifBaru,
+            'catatan' => $catatan,
+        ];
+    }
+
+    /**
+     * Key normalisasi satu baris untuk mencocokkan snapshot grid
+     * dengan baris tersimpan (tabel tanpa primary key).
+     *
+     * @param  array<string, mixed>  $row
+     */
+    public static function snapshotKey(array $row): string
+    {
+        return implode('|', [
+            trim((string) ($row['n_emp_pl'] ?? '')),
+            trim((string) ($row['n_bank_pl'] ?? '')),
+            trim((string) ($row['i_acct_pl'] ?? '')),
+            trim((string) ($row['c_type'] ?? '')),
+            number_format((float) ($row['v_emp_prdpay'] ?? 0), 2, '.', ''),
+            substr((string) ($row['d_start'] ?? ''), 0, 10),
+            substr((string) ($row['d_finish'] ?? ''), 0, 10),
+        ]);
+    }
+
+    protected static function tanggal(mixed $value): ?Carbon
+    {
+        $raw = substr((string) $value, 0, 10);
+
+        if ($raw === '' || strtotime($raw) === false) {
+            return null;
+        }
+
+        return Carbon::parse($raw)->startOfDay();
+    }
+
+    protected static function formatTanggal(mixed $value): string
+    {
+        return self::tanggal($value)?->format('d-m-Y') ?? '-';
+    }
+
+    protected static function beririsan(Carbon $aStart, Carbon $aEnd, Carbon $bStart, Carbon $bEnd): bool
+    {
+        return $aStart->lessThanOrEqualTo($bEnd) && $aEnd->greaterThanOrEqualTo($bStart);
     }
 
     /**

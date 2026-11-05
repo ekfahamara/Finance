@@ -372,3 +372,73 @@ it('blocks ok when a new row is missing recipient data', function () {
 
     expect(Tmemppl::query()->count())->toBe(1);
 });
+
+it('truncates a saved period when a new row uses the same finish date', function () {
+    app(Pp10Service::class)->createRow(array_merge(['i_emp' => 'EMP001'], pp10Row('GAJI', 1500000, [
+        'd_start' => '2026-10-28',
+        'd_finish' => '2028-10-28',
+    ])));
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->call('tambahBaris')
+        ->set('gridRows.1', pp10Row('GAJI', 1500000, [
+            'd_start' => '2026-12-01',
+            'd_finish' => '2028-10-28',
+        ]))
+        ->call('ok')
+        ->assertSuccessful();
+
+    $rows = Tmemppl::query()->where('c_type', 'GAJI')->orderBy('d_start')->get();
+
+    expect($rows)->toHaveCount(2);
+    expect($rows[0]->d_start->format('Y-m-d'))->toBe('2026-10-28');
+    expect($rows[0]->d_finish->format('Y-m-d'))->toBe('2026-11-30');
+    expect($rows[1]->d_start->format('Y-m-d'))->toBe('2026-12-01');
+    expect($rows[1]->d_finish->format('Y-m-d'))->toBe('2028-10-28');
+});
+
+it('marks a containing saved row as nonaktif and keeps the marker after reload', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
+
+    $component = Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->call('tambahBaris')
+        ->set('gridRows.1', pp10Row('GAJI', 1500000, [
+            'd_start' => '2026-03-01',
+            'd_finish' => '2026-06-30',
+        ]))
+        ->call('ok');
+
+    $component
+        ->assertSee('NONAKTIF')
+        ->assertSet('barisNonaktif', [Pp10Service::snapshotKey(pp10Row())]);
+
+    $lama = Tmemppl::query()->where('d_start', '2026-01-01')->first();
+
+    expect($lama->d_finish->format('Y-m-d'))->toBe('2026-12-31');
+
+    $component
+        ->set('data.i_emp', 'emp001')
+        ->assertSee('NONAKTIF');
+});
+
+it('deletes a nonaktif row and clears its marker', function () {
+    app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
+
+    $component = Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->call('tambahBaris')
+        ->set('gridRows.1', pp10Row('GAJI', 1500000, [
+            'd_start' => '2026-03-01',
+            'd_finish' => '2026-06-30',
+        ]))
+        ->call('ok');
+
+    $component->call('hapusBaris', 0)->call('ok')
+        ->assertSet('barisNonaktif', [])
+        ->assertDontSee('NONAKTIF');
+
+    expect(Tmemppl::query()->count())->toBe(1);
+    expect(Tmemppl::query()->first()->d_start->format('Y-m-d'))->toBe('2026-03-01');
+});

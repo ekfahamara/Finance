@@ -50,6 +50,9 @@ class Pp10 extends Page implements HasForms
     /** @var array<int, array<string, mixed>> Snapshot asli baris tersimpan (untuk deteksi perubahan tanggal). */
     public array $barisAwal = [];
 
+    /** @var array<int, string> Key snapshot baris tersimpan yang ditandai nonaktif. */
+    public array $barisNonaktif = [];
+
     public function getTitle(): string
     {
         return 'PP10';
@@ -68,6 +71,7 @@ class Pp10 extends Page implements HasForms
         $this->barisTersimpan = 0;
         $this->barisDihapus = [];
         $this->barisAwal = [];
+        $this->barisNonaktif = [];
     }
 
     /**
@@ -147,6 +151,7 @@ class Pp10 extends Page implements HasForms
         $this->barisTersimpan = 0;
         $this->barisDihapus = [];
         $this->barisAwal = [];
+        $this->barisNonaktif = [];
 
         if (blank($value)) {
             return;
@@ -170,6 +175,8 @@ class Pp10 extends Page implements HasForms
         $rows = $service->getRowsByNik($nik);
 
         if ($rows->isEmpty()) {
+            $this->barisNonaktif = [];
+
             return;
         }
 
@@ -182,6 +189,7 @@ class Pp10 extends Page implements HasForms
         $this->nikTerkunci = true;
         $this->barisDihapus = [];
         $this->barisAwal = $this->gridRows;
+        $this->barisNonaktif = $this->muatNonaktifDariSession($nik, $this->barisAwal);
 
         if (! $beriNotifikasi) {
             return;
@@ -192,6 +200,65 @@ class Pp10 extends Page implements HasForms
             ->body($this->barisTersimpan.' baris dimuat dan dikunci. Klik + untuk menambah baris baru, atau ubah NIK untuk input baru.')
             ->success()
             ->send();
+    }
+
+    /**
+     * Muat key snapshot nonaktif milik satu NIK dari session, dibatasi pada
+     * baris yang masih ada di database.
+     *
+     * @param  array<int, array<string, mixed>>  $rows
+     * @return array<int, string>
+     */
+    protected function muatNonaktifDariSession(string $nik, array $rows): array
+    {
+        $tersedia = array_map(fn ($row) => Pp10Service::snapshotKey($row), $rows);
+        $keys = array_values(array_intersect($this->sessionNonaktif($nik), $tersedia));
+
+        $this->simpanSessionNonaktif($nik, $keys);
+
+        return $keys;
+    }
+
+    /**
+     * Simpan marker nonaktif hasil penyimpanan terakhir, sekaligus membuang
+     * marker untuk baris yang dihapus.
+     *
+     * @param  array<int, string>  $baru
+     */
+    protected function simpanHasilNonaktif(string $nik, array $baru): void
+    {
+        $dihapus = array_map(
+            fn ($row) => Pp10Service::snapshotKey($row),
+            $this->barisDihapus
+        );
+
+        $keys = array_merge($this->barisNonaktif, $baru);
+        $keys = array_values(array_diff(array_unique($keys), $dihapus));
+
+        $this->simpanSessionNonaktif($nik, $keys);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function sessionNonaktif(string $nik): array
+    {
+        $items = (array) session($this->sessionKeyNonaktif($nik), []);
+
+        return array_values(array_filter($items, fn ($item) => is_string($item)));
+    }
+
+    /**
+     * @param  array<int, string>  $keys
+     */
+    protected function simpanSessionNonaktif(string $nik, array $keys): void
+    {
+        session([$this->sessionKeyNonaktif($nik) => array_values(array_unique($keys))]);
+    }
+
+    protected function sessionKeyNonaktif(string $nik): string
+    {
+        return 'pp10.nonaktif.'.(auth()->id() ?? 'guest').'.'.strtoupper(trim($nik));
     }
 
     public function form(Schema $schema): Schema
@@ -274,11 +341,22 @@ class Pp10 extends Page implements HasForms
                     $this->barisDihapus,
                     $perubahanTanggal,
                     $this->barisTersimpan,
+                    $this->barisNonaktif,
                 );
+
+                $this->simpanHasilNonaktif((string) $header['i_emp'], $result['nonaktif']);
 
                 // Muat ulang NIK yang sama: seluruh baris tampil terkunci,
                 // siap menambah baris baru lagi.
                 $this->muatBerdasarkanNik((string) $header['i_emp'], beriNotifikasi: false);
+
+                if ($result['catatan'] !== []) {
+                    Notification::make()
+                        ->title('Penyesuaian tanggal otomatis')
+                        ->body(implode(' ', $result['catatan']))
+                        ->warning()
+                        ->send();
+                }
 
                 Notification::make()
                     ->title('Data PP10 berhasil disimpan')
