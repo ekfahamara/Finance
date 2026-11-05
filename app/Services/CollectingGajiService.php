@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Tmempsalpay;
-use App\Models\VempSalPay;
+use App\Repositories\ThempplRepository;
 use App\Repositories\ThempSalRefRepository;
 use App\Repositories\TmempplRepository;
 use App\Repositories\TmempSalPayRepository;
@@ -19,21 +18,36 @@ use Illuminate\Support\Collection;
 
 final class CollectingGajiService
 {
-    private const BANK_LABELS = [
-        'BBD' => 'BBD - BANK MANDIRI',
-        'BNI' => 'BNI - BANK NEGARA INDONESIA',
-        'BRI' => 'BRI - BANK RAKYAT INDONESIA',
+    /*
+     * Nama bank sesuai FD:
+     * CASE BBD = BANK MANDIRI, BNI = BANK NEGARA INDONESIA,
+     *      BRI = BANK RAKYAT INDONESIA
+     *
+     * Satu peta untuk dropdown maupun PDF supaya keduanya tidak berbeda isi.
+     * Kode di luar peta (mis. KAS) ditampilkan apa adanya sebagai fallback.
+     */
+    private const BANK_NAMES = [
+        'BBD' => 'BANK MANDIRI',
+        'BNI' => 'BANK NEGARA INDONESIA',
+        'BRI' => 'BANK RAKYAT INDONESIA',
     ];
+
+    /**
+     * Prefix I_EMP_REF default untuk baris potongan yang diproses.
+     * Format lengkap: 0001/001.01/KU0000/{MM dua digit}/{YY dua digit}.
+     */
+    private const EMP_REF_PREFIX = '0001/001.01/KU0000';
 
     public function __construct(
         private readonly VempSalPayRepository $repo,
         private readonly TmempSalPayRepository $tmemSalPayRepo,
-        private readonly TmempplRepository $tmempplRepo,
         private readonly VempSalPayEmpRepository $vempSalPayEmpRepo,
         private readonly ThempSalRefRepository $thempSalRefRepo,
         private readonly TmownerRepository $tmOwnerRepo,
         private readonly TrorgRepository $trorgRepo,
         private readonly TrchartacctRepository $trchartacctRepo,
+        private readonly TmempplRepository $tmempplRepo,
+        private readonly ThempplRepository $thempplRepo,
     ) {}
 
     /**
@@ -74,7 +88,7 @@ final class CollectingGajiService
             'bankKas' => collect($bankKas)
                 ->mapWithKeys(
                     fn ($value) => [
-                        $value => self::BANK_LABELS[$value] ?? $value,
+                        $value => self::bankDropdownLabel($value),
                     ]
                 )
                 ->all(),
@@ -134,6 +148,8 @@ final class CollectingGajiService
      * Rekap Cost Center (FD tabel Rekap: TMEMPSALPAY, fallback VEMPSALPAY).
      *
      * @param  array<int, string>|null  $daftarEselon  FD: SUBSTR(c_org_cur,1,2) IN (:daftar_eselon)
+     * @param  bool  $grupkanBank  Pecah agregat per c_bank_gaji. Hanya untuk jalur
+     *                             print tanpa filter bank; $sudahAda tidak berubah.
      * @return array{
      *     sudah_ada: bool,
      *     rows: array<int, array{
@@ -141,6 +157,7 @@ final class CollectingGajiService
      *         org_cur: mixed,
      *         cost_center: mixed,
      *         lokasi: mixed,
+     *         bank_gaji: ?string,
      *         besar_gaji: float,
      *         pihak_lain: float,
      *         yang_bersangkutan: float
@@ -153,6 +170,7 @@ final class CollectingGajiService
         ?string $lokasi = null,
         ?string $nomorBukti = null,
         ?array $daftarEselon = null,
+        bool $grupkanBank = false,
     ): array {
         $sudahAda = $this->tmemSalPayRepo->existsForFilter(
             tanggalProsesGaji: $tanggalProsesGaji,
@@ -170,6 +188,7 @@ final class CollectingGajiService
                     lokasi: $lokasi,
                     nomorBukti: $nomorBukti,
                     daftarEselon: $daftarEselon,
+                    grupkanBank: $grupkanBank,
                 );
 
             return [
@@ -185,6 +204,7 @@ final class CollectingGajiService
             nomorGaji: $nomorBukti,
             bankGaji: $bankKas,
             lokasiBayar: $lokasi,
+            grupkanBank: $grupkanBank,
         );
 
         return [
@@ -205,12 +225,28 @@ final class CollectingGajiService
                 'org_cur' => $row->org_cur,
                 'cost_center' => $row->cost_center,
                 'lokasi' => $row->lokasi,
+                /*
+                 * Hanya ada saat repository dipanggil dengan $grupkanBank = true;
+                 * kolom tidak di-select pada jalur layar.
+                 */
+                'bank_gaji' => self::kodeBankRekap($row),
                 'besar_gaji' => (float) $row->besar_gaji,
                 'pihak_lain' => (float) $row->pihak_lain,
                 'yang_bersangkutan' => (float) $row->yang_bersangkutan,
             ])
             ->values()
             ->all();
+    }
+
+    /**
+     * Baca c_bank_gaji dari baris rekap bila repository dipanggil dengan
+     * $grupkanBank = true; null pada jalur layar yang tidak me-select kolom.
+     */
+    private static function kodeBankRekap($row): ?string
+    {
+        $kode = trim((string) data_get($row, 'bank_gaji', ''));
+
+        return $kode === '' ? null : $kode;
     }
 
     /**
@@ -258,6 +294,41 @@ final class CollectingGajiService
     }
 
     /**
+     * Dataset khusus cetak Rekap.
+     *
+     * Bank tidak dipilih = semua bank ikut tercetak, jadi agregatnya harus
+     * dipecah per c_bank_gaji lebih dulu; kalau tidak, nominal BNI dan BRI
+     * menyatu di SQL dan tidak bisa dipisahkan saat render.
+     *
+     * Bank dipilih = rekap layar dipakai apa adanya, tanpa query ulang,
+     * sehingga hasil cetak sama dengan tampilan biasa.
+     *
+     * @param  array<int, array<string, mixed>>  $rekapLayar  rekap yang sedang tampil
+     * @return array<int, array<string, mixed>>
+     */
+    public function getRekapCetak(
+        string $tanggalProsesGaji,
+        ?string $bankKas,
+        ?string $lokasi,
+        ?string $nomorBukti,
+        ?array $daftarEselon,
+        array $rekapLayar,
+    ): array {
+        if (filled($bankKas)) {
+            return $rekapLayar;
+        }
+
+        return $this->getRekapCostCenter(
+            tanggalProsesGaji: $tanggalProsesGaji,
+            bankKas: null,
+            lokasi: $lokasi,
+            nomorBukti: $nomorBukti,
+            daftarEselon: $daftarEselon,
+            grupkanBank: true,
+        )['rows'];
+    }
+
+    /**
      * Apakah rekap filter aktif berasal dari TMEMPSALPAY.
      *
      * @param  array<int, string>|null  $daftarEselon
@@ -281,9 +352,9 @@ final class CollectingGajiService
     /**
      * Resolve E_COST untuk judul Rekapitulasi FD.
      *
-     * Sumber: DISTINCT c_cost dari tabel rekap aktif (tmempsalpay bila
-     * sudah_ada, else vempsalpay) untuk filter persis, dipetakan ke
-     * TRCHARTACCT.E_COST. Kode tanpa master memakai kodenya sendiri;
+     * Sumber: DISTINCT c_cost dari tabel rekap aktif (TMEMPSALPAY bila
+     * sudah collecting, else VEMPSALPAY) untuk filter persis, dipetakan
+     * ke TRCHARTACCT.E_COST. Kode tanpa master memakai kodenya sendiri;
      * beberapa kode digabung ' / '; tanpa kode mengembalikan '-'.
      */
     public function resolveECost(
@@ -293,42 +364,17 @@ final class CollectingGajiService
         ?string $lokasi = null,
         bool $sudahAda = false,
     ): string {
-        $query = $sudahAda
-            ? Tmempsalpay::query()->select('c_cost')
-            : VempSalPay::query()->select('c_cost');
-
         $polaBukti = $this->nomorBuktiPattern($nomorBukti);
 
-        $codes = $query
-            ->whereDate('d_proc_gaji', $tanggalProsesGaji)
-            ->when(
-                filled($polaBukti),
-                fn ($q) => $q->where(
-                    $sudahAda ? 'i_inv_gaji' : 'i_jour',
-                    'like',
-                    $polaBukti
-                )
-            )
-            ->when(
-                filled($bankKas),
-                fn ($q) => $q->where('c_bank_gaji', 'like', $bankKas)
-            )
-            ->when(
-                filled($lokasi),
-                fn ($q) => $q->where('c_emp_payloc', 'like', $lokasi)
-            )
-            ->distinct()
-            ->pluck('c_cost')
-            ->map(fn ($value) => trim((string) $value))
-            ->filter()
-            ->unique()
-            ->values();
+        $codes = $sudahAda
+            ? $this->tmemSalPayRepo->findDistinctCostCodes($tanggalProsesGaji, $polaBukti, $bankKas, $lokasi)
+            : $this->repo->findDistinctCostCodes($tanggalProsesGaji, $polaBukti, $bankKas, $lokasi);
 
-        if ($codes->isEmpty()) {
+        if ($codes === []) {
             return '-';
         }
 
-        return $codes
+        return collect($codes)
             ->map(function ($code) {
                 $master = $this->trchartacctRepo->findByCost($code);
 
@@ -531,6 +577,20 @@ final class CollectingGajiService
     }
 
     /**
+     * @return array<int, array{nik: string, nama: string}>
+     */
+    public function getDisetujui(): array
+    {
+        return $this->tmOwnerRepo->findDisetujui()
+            ->map(fn ($item) => [
+                'nik' => (string) ($item->i_emp_own2 ?? ''),
+                'nama' => (string) ($item->n_emp_own2 ?? ''),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
      * @return array<string, string> c_org_echl => e_org_echl
      */
     public function getEselonNameMap(): array
@@ -540,13 +600,39 @@ final class CollectingGajiService
 
     public static function bankFullName(?string $bankKas): string
     {
-        $bankNames = [
-            'BBD' => 'BANK MANDIRI',
-            'BNI' => 'BANK NEGARA INDONESIA',
-            'BRI' => 'BANK RAKYAT INDONESIA',
-        ];
+        $kode = trim((string) $bankKas);
 
-        return $bankNames[$bankKas ?? ''] ?? ($bankKas ?? '-');
+        if ($kode === '') {
+            return '-';
+        }
+
+        return self::BANK_NAMES[$kode] ?? $kode;
+    }
+
+    /**
+     * Label dropdown: "BNI - BANK NEGARA INDONESIA".
+     */
+    private static function bankDropdownLabel(?string $bankKas): string
+    {
+        $kode = trim((string) $bankKas);
+
+        if ($kode === '') {
+            return '-';
+        }
+
+        return isset(self::BANK_NAMES[$kode])
+            ? $kode.' - '.self::BANK_NAMES[$kode]
+            : $kode;
+    }
+
+    /**
+     * Label untuk judul PDF saat bank tidak dipilih. Daftar nama bank
+     * sengaja tidak dicantumkan; identitas bank tampil di judul tiap
+     * lembar yang memang dipecah per bank.
+     */
+    public static function bankGroupLabel(): string
+    {
+        return 'SEMUA BANK';
     }
 
     /**
@@ -625,7 +711,7 @@ final class CollectingGajiService
         foreach (
             collect($rekapCostCenter)->groupBy('org_echl') as $echl => $items
         ) {
-            $kode = $echl === '' || $echl === null ? '-' : (string) $echl;
+            $kode = $echl === '' ? '-' : (string) $echl;
 
             $rows[] = [
                 'no' => $no++,
@@ -661,12 +747,18 @@ final class CollectingGajiService
             $detail = $this->getDetailKaryawan(
                 tanggalProsesGaji: (string) $filter['tanggalProsesGaji'],
                 orgCur: (string) $rekap['org_cur'],
-                bankKas: $filter['bankKas'],
+                /*
+                 * Saat rekap dipecah per bank, baris ini hanya mewakili satu
+                 * bank. Tanpa filter ini satu cost center akan tercetak blok
+                 * ganda karena getDetailKaryawan() menarik semua bank.
+                 */
+                bankKas: $rekap['bank_gaji'] ?? $filter['bankKas'],
                 lokasi: $filter['lokasi'],
                 nomorBukti: $filter['nomorBukti'],
             );
 
             $rows[] = [
+                'bank_gaji' => $rekap['bank_gaji'] ?? null,
                 'cost_center' => (string) $rekap['cost_center'],
                 'items' => $detail['rows'],
             ];
@@ -675,16 +767,103 @@ final class CollectingGajiService
         return $rows;
     }
 
+    /**
+     * Bank unik pada rekap, urut berdasarkan kode.
+     *
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @return array<int, string>
+     */
+    private static function kodeBankRekapDistinct(array $rekapCostCenter): array
+    {
+        return collect($rekapCostCenter)
+            ->map(fn ($row) => self::kodeBankRekap($row))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Rekap PDF dikelompokkan per bank. Setiap grup memakai builder lama
+     * sehingga perhitungan per eselon identik dengan mode satu bank; nomor
+     * urut direstart 1..n per grup karena tiap grup jadi halamannya sendiri.
+     *
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @param  array<string, string>  $eselonNames
+     * @return array<int, array{bank: string, bank_nama: string, rows: array<int, array<string, mixed>>, total: array{besar_gaji: float, potongan: float, jumlah_dibayar: float}}>
+     */
+    public function buildRekapPdfRowsPerBank(array $rekapCostCenter, array $eselonNames): array
+    {
+        return collect(self::kodeBankRekapDistinct($rekapCostCenter))
+            ->map(function (string $bank) use ($rekapCostCenter, $eselonNames) {
+                $rows = $this->buildRekapPdfRows(
+                    array_values(
+                        collect($rekapCostCenter)
+                            ->filter(fn ($row) => self::kodeBankRekap($row) === $bank)
+                            ->all()
+                    ),
+                    $eselonNames,
+                );
+
+                return [
+                    'bank' => $bank,
+                    'bank_nama' => self::bankFullName($bank),
+                    'rows' => $rows,
+                    'total' => [
+                        'besar_gaji' => (float) collect($rows)->sum('besar_gaji'),
+                        'potongan' => (float) collect($rows)->sum('potongan'),
+                        'jumlah_dibayar' => (float) collect($rows)->sum('jumlah_dibayar'),
+                    ],
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Rincian PDF dikelompokkan per bank; di dalam tiap grup tetap per
+     * cost center seperti mode satu bank.
+     *
+     * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
+     * @param  array<int, array<string, mixed>>  $rekapCostCenter
+     * @return array<int, array{bank: string, bank_nama: string, rows: array<int, array<string, mixed>>, total: array{besar_gaji: float, potongan: float, jumlah_dibayar: float}}>
+     */
+    public function buildRincianPdfRowsPerBank(array $filter, array $rekapCostCenter): array
+    {
+        return collect(self::kodeBankRekapDistinct($rekapCostCenter))
+            ->map(function (string $bank) use ($filter, $rekapCostCenter) {
+                $rows = $this->buildRincianPdfRows(
+                    array_merge($filter, ['bankKas' => $bank]),
+                    array_values(
+                        collect($rekapCostCenter)
+                            ->filter(fn ($row) => self::kodeBankRekap($row) === $bank)
+                            ->all()
+                    ),
+                );
+
+                $items = collect($rows)->flatMap(fn ($row) => $row['items']);
+
+                return [
+                    'bank' => $bank,
+                    'bank_nama' => self::bankFullName($bank),
+                    'rows' => $rows,
+                    'total' => [
+                        'besar_gaji' => (float) $items->sum('besar_gaji'),
+                        'potongan' => (float) $items->sum('pihak_lain'),
+                        'jumlah_dibayar' => (float) $items->sum('yang_bersangkutan'),
+                    ],
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
     /*
-    |--------------------------------------------------------------------------
-    | Guard Validasi (dipakai Page sebelum eksekusi aksi)
-    |--------------------------------------------------------------------------
-    |
-    | Mengembalikan null bila aksi boleh jalan, atau array berisi
-    | judul + isi notifikasi bila aksi harus ditolak. Page hanya
-    | menampilkan hasilnya — seluruh keputusan ada di sini.
-    |
-    */
+     * Guard validasi (dipakai Page sebelum eksekusi aksi). Mengembalikan
+     * null bila aksi boleh jalan, atau array title + body bila ditolak —
+     * page hanya menampilkan hasilnya, seluruh keputusan ada di sini.
+     */
 
     /**
      * Guard tanggal wajib terisi (dipakai Show / Pilih Bukti / Print).
@@ -795,15 +974,17 @@ final class CollectingGajiService
     public function validatePrint(
         ?string $otorisatorNIK,
         ?string $originatorNIK,
+        ?string $disetujuiNIK,
         bool $dataLoaded,
         array $rekapCostCenter,
     ): ?array {
         if (
             blank($otorisatorNIK)
             || blank($originatorNIK)
+            || blank($disetujuiNIK)
         ) {
             return [
-                'title' => 'Pilih Otorisator dan Originator terlebih dahulu.',
+                'title' => 'Pilih Otorisator, Originator, dan Disetujui terlebih dahulu.',
                 'body' => 'Double click baris yang dimaksud.',
             ];
         }
@@ -859,9 +1040,8 @@ final class CollectingGajiService
     /**
      * Daftar potongan karyawan untuk popup Data Potongan Karyawan.
      *
-     * Sumber: TMEMPPL join TPRRMEMPII, disaring per tipe dan periode
-     * aktif pada tanggal proses gaji. NIK dan nomor rekening dikembalikan
-     * sebagai string (trim) agar nol di depan tidak hilang.
+     * NIK dan nomor rekening dikembalikan sebagai string (trim) agar
+     * nol di depan tidak hilang.
      *
      * @return array<int, array{
      *     nik: string,
@@ -891,5 +1071,119 @@ final class CollectingGajiService
                 'nilai_potongan' => (float) ($row->nilai_potongan ?? 0),
             ]
         )->all();
+    }
+
+    /**
+     * Pilihan Tipe Potongan untuk popup, diambil dari data TMEMPPL.
+     *
+     * @return array<int, string>
+     */
+    public function getTipePotonganOptions(): array
+    {
+        return $this->tmempplRepo->findDistinctTypes()->all();
+    }
+
+    /**
+     * I_EMP_REF default: 0001/001.01/KU0000/{MM}/{YY} dari tanggal
+     * proses gaji. Contoh 24-03-2025 => 0001/001.01/KU0000/03/25.
+     */
+    public function buildIEmpRef(string $tanggalProsesGaji): string
+    {
+        $carbon = Carbon::parse($tanggalProsesGaji);
+
+        return sprintf(
+            '%s/%02d/%02d',
+            self::EMP_REF_PREFIX,
+            (int) $carbon->format('n'),
+            (int) $carbon->format('y'),
+        );
+    }
+
+    /**
+     * Guard tombol OK popup potongan: popup tidak boleh kosong dan
+     * tidak boleh memuat NIK yang untuk tanggal proses gaji yang sama
+     * sudah pernah diproses (THEMPL tidak menyimpan tipe potongan,
+     * jadi kaidah duplikatnya tanggal + NIK).
+     *
+     * @param  array<int, array<string, mixed>>  $baris
+     * @return array{title: string, body: ?string}|null
+     */
+    public function validatePotongan(
+        array $baris,
+        string $tanggalProsesGaji
+    ): ?array {
+        if ($baris === []) {
+            return [
+                'title' => 'Tidak ada data potongan untuk disimpan.',
+                'body' => null,
+            ];
+        }
+
+        $sudahAda = $this->thempplRepo->existingNiks(
+            $tanggalProsesGaji,
+            collect($baris)
+                ->map(fn (array $row): string => (string) ($row['nik'] ?? ''))
+                ->values()
+                ->all(),
+        );
+
+        if ($sudahAda !== []) {
+            $contoh = implode(', ', collect($sudahAda)->take(5)->values()->all());
+
+            return [
+                'title' => 'Potongan sudah pernah diproses.',
+                'body' => count($sudahAda) > 5
+                    ? $contoh.' dst. sudah ada di THEMPPL untuk tanggal proses gaji ini.'
+                    : $contoh.' sudah ada di THEMPPL untuk tanggal proses gaji ini.',
+            ];
+        }
+
+        return null;
+    }
+
+    /**
+     * Simpan baris potongan yang tersisa di popup ke THEMPL
+     * (all-or-nothing lewat repository).
+     *
+     * Mapping FD:
+     * d_proc_gaji  = tanggal proses gaji,
+     * i_emp        = NIK karyawan,
+     * i_emp_ref    = default 0001/001.01/KU0000/{MM}/{YY},
+     * i_bank_acct  = nomor rekening,
+     * n_emp_pl     = nama penerima,
+     * n_bank       = kode bank,
+     * a_bank       = '-',
+     * v_emp_prdpay = nilai potongan,
+     * c_org_cur    = org,
+     * c_sal_paystat / c_org_payrecpt / i_inv_payrecpt = '-'.
+     *
+     * @param  array<int, array<string, mixed>>  $baris
+     */
+    public function simpanPotonganKaryawan(
+        array $baris,
+        string $tanggalProsesGaji
+    ): int {
+        $iEmpRef = $this->buildIEmpRef($tanggalProsesGaji);
+
+        $rows = [];
+
+        foreach ($baris as $row) {
+            $rows[] = [
+                'd_proc_gaji' => $tanggalProsesGaji,
+                'i_emp' => strtoupper(trim((string) ($row['nik'] ?? ''))),
+                'i_emp_ref' => $iEmpRef,
+                'i_bank_acct' => trim((string) ($row['no_rekening'] ?? '')),
+                'n_emp_pl' => trim((string) ($row['nama_penerima'] ?? '')),
+                'n_bank' => trim((string) ($row['bank'] ?? '')),
+                'a_bank' => '-',
+                'v_emp_prdpay' => (float) ($row['nilai_potongan'] ?? 0),
+                'c_org_cur' => trim((string) ($row['org'] ?? '')),
+                'c_sal_paystat' => '-',
+                'c_org_payrecpt' => '-',
+                'i_inv_payrecpt' => '-',
+            ];
+        }
+
+        return $this->thempplRepo->insertRows($rows);
     }
 }

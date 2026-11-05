@@ -46,11 +46,15 @@ test('validateDelete menolak bila data belum collecting', function () {
 });
 
 test('validatePrint menolak sesuai urutan guard', function () {
-    expect($this->service->validatePrint(null, null, true, [['x' => 1]]))
-        ->toBe(['title' => 'Pilih Otorisator dan Originator terlebih dahulu.', 'body' => 'Double click baris yang dimaksud.'])
-        ->and($this->service->validatePrint('140300', '150155', false, []))
+    $pesanPilih = ['title' => 'Pilih Otorisator, Originator, dan Disetujui terlebih dahulu.', 'body' => 'Double click baris yang dimaksud.'];
+
+    expect($this->service->validatePrint(null, null, null, true, [['x' => 1]]))
+        ->toBe($pesanPilih)
+        ->and($this->service->validatePrint('140300', '150155', null, true, [['x' => 1]]))
+        ->toBe($pesanPilih)
+        ->and($this->service->validatePrint('140300', '150155', '160001', false, []))
         ->toBe(['title' => 'Pilih Tanggal Proses Gaji terlebih dahulu untuk memuat rekap.', 'body' => null])
-        ->and($this->service->validatePrint('140300', '150155', true, [['x' => 1]]))
+        ->and($this->service->validatePrint('140300', '150155', '160001', true, [['x' => 1]]))
         ->toBeNull();
 });
 

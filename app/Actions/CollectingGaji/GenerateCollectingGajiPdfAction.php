@@ -24,12 +24,11 @@ final class GenerateCollectingGajiPdfAction
      * REKAPITULASI PEMBAYARAN <e_cost> VIA <bank> (<lokasi>)
      * BULAN <MM> TAHUN <YYYY>
      *
-     * TTD: Disiapkan (Originator) | Diverifikasi (Otorisator) | Disetujui (kosong).
+     * TTD: Disiapkan (Originator) | Diverifikasi (Otorisator) | Disetujui (TMOWNER TR6).
      *
      * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
      * @param  array<int, array<string, mixed>>  $rekapCostCenter
-     * @param  array<int, array{nik: string, nama: string, jabatan: string}>  $daftarOtorisator
-     * @return array{judul: string, judulLines: array<int, string>, info: array{bankNama: string, disiapkan: string, diverifikasi: string}, rows: array<int, array<string, mixed>>, jenis: string, filename: string, pdf: string}
+     * @return array{judul: string, judulLines: array<int, string>, info: array{bankNama: string, disiapkan: string, diverifikasi: string, disetujui: string}, rows: array<int, array<string, mixed>>, grup_bank: array<int, array<string, mixed>>, jenis: string, filename: string, pdf: string}
      */
     public function handle(
         array $filter,
@@ -39,17 +38,34 @@ final class GenerateCollectingGajiPdfAction
         ?string $otorisatorNama,
         ?string $originatorNIK,
         ?string $originatorNama,
-        array $daftarOtorisator,
+        ?string $disetujuiNIK,
+        ?string $disetujuiNama,
     ): array {
         $eselonNames = $this->service->getEselonNameMap();
 
-        if ($jenisPrint === 'rekap') {
-            $rows = $this->service->buildRekapPdfRows($rekapCostCenter, $eselonNames);
-        } else {
-            $rows = $this->service->buildRincianPdfRows($filter, $rekapCostCenter);
-        }
+        /*
+         * Bank tidak dipilih = semua bank tercetak; rekap yang dikirim Page
+         * sudah dipecah per bank (grupkanBank), bukan di-regroup di sini.
+         * Bank dipilih -> jalur tunggal, grup kosong dan Blade memakai jalur lama.
+         */
+        $multiBank = blank($filter['bankKas']);
 
-        $bankNama = CollectingGajiService::bankFullName($filter['bankKas']);
+        $rows = [];
+        $grupBank = [];
+
+        if ($multiBank) {
+            $grupBank = $jenisPrint === 'rekap'
+                ? $this->service->buildRekapPdfRowsPerBank($rekapCostCenter, $eselonNames)
+                : $this->service->buildRincianPdfRowsPerBank($filter, $rekapCostCenter);
+
+            $bankNama = CollectingGajiService::bankGroupLabel();
+        } else {
+            $rows = $jenisPrint === 'rekap'
+                ? $this->service->buildRekapPdfRows($rekapCostCenter, $eselonNames)
+                : $this->service->buildRincianPdfRows($filter, $rekapCostCenter);
+
+            $bankNama = trim((string) $filter['bankKas']);
+        }
 
         $carbon = Carbon::parse((string) $filter['tanggalProsesGaji']);
 
@@ -80,20 +96,31 @@ final class GenerateCollectingGajiPdfAction
             $judul .= ' - RINCIAN PER NIK';
         }
 
-        $otorisatorJabatan = collect($daftarOtorisator)
-            ->firstWhere('nik', $otorisatorNIK)['jabatan'] ?? '-';
+        if ($multiBank) {
+            foreach ($grupBank as &$grup) {
+                $lines = $judulLines;
+                $lines[1] = 'VIA '.$grup['bank'];
+
+                $grup['judul_lines'] = $lines;
+                $grup['judul'] = implode(' ', $lines)
+                    .($jenisPrint === 'rincian' ? ' - RINCIAN PER NIK' : '');
+            }
+
+            unset($grup);
+        }
 
         $info = [
             'bankNama' => $bankNama,
-            // TTD FD: Disiapkan = Originator, Diverifikasi = Otorisator (tanpa duplikasi).
+            // TTD FD: Disiapkan = Originator, Diverifikasi = Otorisator, Disetujui = TR6.
             'disiapkan' => $originatorNIK.' - '.$originatorNama,
-            'diverifikasi' => $otorisatorNIK.' - '.$otorisatorNama.' ('.$otorisatorJabatan.')',
+            'diverifikasi' => $otorisatorNIK.' - '.$otorisatorNama,
+            'disetujui' => $disetujuiNIK.' - '.$disetujuiNama,
         ];
 
         $filename = sprintf(
             'Collecting_Gaji_%s_%s_%s_%s.pdf',
             $carbon->format('Ymd'),
-            $filter['bankKas'] ?? 'ALL',
+            filled($filter['bankKas'] ?? null) ? $filter['bankKas'] : 'ALL',
             $filter['lokasi'] ?? 'ALL',
             $jenisPrint
         );
@@ -103,6 +130,7 @@ final class GenerateCollectingGajiPdfAction
             'judul' => $judul,
             'info' => $info,
             'rows' => $rows,
+            'grup_bank' => $grupBank,
             'jenis' => $jenisPrint,
         ])
             ->setPaper('a4', 'portrait')
@@ -113,6 +141,7 @@ final class GenerateCollectingGajiPdfAction
             'judulLines' => $judulLines,
             'info' => $info,
             'rows' => $rows,
+            'grup_bank' => $grupBank,
             'jenis' => $jenisPrint,
             'filename' => $filename,
             'pdf' => $pdfContent,
@@ -120,15 +149,12 @@ final class GenerateCollectingGajiPdfAction
     }
 
     /**
-     * Bangun PDF lalu simpan ke cache dengan token acak.
-     *
-     * Satu-satunya jalur pembuatan preview (dipakai Page modal).
-     * PDF disimpan base64 agar request berikutnya tidak perlu
-     * mengirim filter lewat query string.
+     * Bangun PDF lalu simpan ke cache dengan token acak. Satu-satunya jalur
+     * pembuatan preview (dipakai Page modal); PDF disimpan base64 agar
+     * request berikutnya tidak perlu mengirim filter lewat query string.
      *
      * @param  array{tanggalProsesGaji: string, bankKas: ?string, lokasi: ?string, nomorBukti: ?string}  $filter
      * @param  array<int, array<string, mixed>>  $rekapCostCenter
-     * @param  array<int, array{nik: string, nama: string, jabatan: string}>  $daftarOtorisator
      * @return array{token: string, previewUrl: string, downloadUrl: string, filename: string, pdf: string}
      */
     public function preparePreview(
@@ -139,7 +165,8 @@ final class GenerateCollectingGajiPdfAction
         ?string $otorisatorNama,
         ?string $originatorNIK,
         ?string $originatorNama,
-        array $daftarOtorisator,
+        ?string $disetujuiNIK,
+        ?string $disetujuiNama,
     ): array {
         $out = $this->handle(
             $filter,
@@ -149,7 +176,8 @@ final class GenerateCollectingGajiPdfAction
             $otorisatorNama,
             $originatorNIK,
             $originatorNama,
-            $daftarOtorisator,
+            $disetujuiNIK,
+            $disetujuiNama,
         );
 
         $token = (string) Str::uuid();
@@ -161,11 +189,7 @@ final class GenerateCollectingGajiPdfAction
 
         return [
             'token' => $token,
-            /*
-             * Fragment #zoom=page-width hanya dibaca viewer PDF di browser
-             * (tidak dikirim ke server): halaman langsung selebar container
-             * tanpa zoom manual. Download dibiarkan bersih tanpa fragment.
-             */
+            // Fragment #zoom=page-width dibaca viewer PDF, tidak ke server.
             'previewUrl' => route('collecting-gaji.preview-pdf', ['token' => $token]).'#zoom=page-width',
             'downloadUrl' => route('collecting-gaji.download-pdf', ['token' => $token]),
             'filename' => $out['filename'],

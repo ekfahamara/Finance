@@ -19,10 +19,12 @@ return new class extends Migration
                 ->nullOnDelete();
         });
 
-        DB::statement(
-            'UPDATE tmemppl a JOIN tprrmempii b ON b.i_emp = a.i_emp '.
-            'SET a.c_org_cur = b.c_org_cur'
-        );
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement(
+                'UPDATE tmemppl a JOIN tprrmempii b ON b.i_emp = a.i_emp '.
+                'SET a.c_org_cur = b.c_org_cur'
+            );
+        }
     }
 
     public function down(): void
