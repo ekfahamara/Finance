@@ -13,24 +13,48 @@ class CollectingGajiPdfController extends Controller
 {
     public function preview(Request $request): Response
     {
-        $token = (string) $request->query('token');
-
-        if ($token !== '') {
-            /** @var array{pdf: string, filename: string}|null $cached */
-            $cached = cache()->get(GenerateCollectingGajiPdfAction::CACHE_PREFIX.$token);
-
-            if ($cached !== null) {
-                $pdfBinary = base64_decode($cached['pdf']);
-
-                return $this->inlinePdfResponse($pdfBinary, $cached['filename']);
-            }
-        }
+        $cached = $this->resolveCachedPdf((string) $request->query('token'));
 
         /*
          * Tanpa token yang valid tidak ada regenerasi: alur modal selalu
          * bertoken. URL manual / sesi kedaluwarsa langsung 404.
          */
-        abort(404, 'Data preview PDF tidak ditemukan atau sesi preview telah kedaluwarsa.');
+        abort_if($cached === null, 404, 'Data preview PDF tidak ditemukan atau sesi preview telah kedaluwarsa.');
+
+        return $this->inlinePdfResponse(
+            base64_decode($cached['pdf']),
+            $cached['filename'],
+        );
+    }
+
+    public function download(Request $request): StreamedResponse
+    {
+        $cached = $this->resolveCachedPdf((string) $request->query('token'));
+
+        abort_if($cached === null, 404, 'File download tidak ditemukan atau sesi telah kedaluwarsa.');
+
+        return response()->streamDownload(
+            fn () => print (base64_decode($cached['pdf'])),
+            $cached['filename'],
+            ['Content-Type' => 'application/pdf']
+        );
+    }
+
+    /**
+     * Ambil PDF hasil preview dari cache berdasarkan token.
+     *
+     * @return array{pdf: string, filename: string}|null
+     */
+    private function resolveCachedPdf(string $token): ?array
+    {
+        if ($token === '') {
+            return null;
+        }
+
+        /** @var array{pdf: string, filename: string}|null $cached */
+        $cached = cache()->get(GenerateCollectingGajiPdfAction::CACHE_PREFIX.$token);
+
+        return $cached;
     }
 
     private function inlinePdfResponse(string $pdfBinary, string $filename): Response
@@ -40,27 +64,5 @@ class CollectingGajiPdfController extends Controller
             'Content-Disposition' => 'inline; filename="'.$filename.'"',
             'Cache-Control' => 'no-store, no-cache, must-revalidate',
         ]);
-    }
-
-    public function download(Request $request): StreamedResponse
-    {
-        $token = (string) $request->query('token');
-
-        if ($token !== '') {
-            /** @var array{pdf: string, filename: string}|null $cached */
-            $cached = cache()->get(GenerateCollectingGajiPdfAction::CACHE_PREFIX.$token);
-
-            if ($cached !== null) {
-                $pdfBinary = base64_decode($cached['pdf']);
-
-                return response()->streamDownload(
-                    fn () => print ($pdfBinary),
-                    $cached['filename'],
-                    ['Content-Type' => 'application/pdf']
-                );
-            }
-        }
-
-        abort(404, 'File download tidak ditemukan atau sesi telah kedaluwarsa.');
     }
 }

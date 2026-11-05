@@ -6,6 +6,7 @@ namespace App\Filament\Pages;
 
 use App\Actions\CollectingGaji\GenerateCollectingGajiPdfAction;
 use App\Services\CollectingGajiService;
+use App\Support\Actor;
 use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Notifications\Notification;
@@ -22,8 +23,6 @@ class CollectingGaji extends Page
     protected static ?string $slug = 'collecting-gaji';
 
     protected string $view = 'filament.pages.collecting-gaji';
-
-    private const FALLBACK_USER = 'SYSTEM';
 
     private const MODAL_RINCIAN = 'daftar-gaji-karyawan';
 
@@ -44,10 +43,9 @@ class CollectingGaji extends Page
     private ?GenerateCollectingGajiPdfAction $pdfAction = null;
 
     /*
-    |--------------------------------------------------------------------------
-    | Service & Action (business layer)
-    |--------------------------------------------------------------------------
-    */
+     * Service & Action (business layer) — Page hanya menampilkan
+     * hasilnya sebagai state Blade/Livewire.
+     */
 
     public function boot(
         CollectingGajiService $service,
@@ -67,11 +65,7 @@ class CollectingGaji extends Page
         return $this->pdfAction ??= app(GenerateCollectingGajiPdfAction::class);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Filter Utama
-    |--------------------------------------------------------------------------
-    */
+    // Filter utama halaman.
 
     public ?string $tanggalProsesGaji = null;
 
@@ -82,15 +76,10 @@ class CollectingGaji extends Page
     public ?string $lokasi = null;
 
     /*
-    |--------------------------------------------------------------------------
-    | Print
-    |--------------------------------------------------------------------------
-    |
-    | Preview PDF ditampilkan inline di modal yang sama (iframe),
-    | tidak membuka tab baru. Unduhan hanya terjadi ketika user
-    | menekan tombol Unduh PDF.
-    |
-    */
+     * Print Transaksi Gaji.
+     * Preview PDF ditampilkan inline di modal yang sama (iframe) tanpa
+     * tab baru; unduhan hanya saat user menekan tombol Unduh PDF.
+     */
 
     public string $jenisPrint = 'rincian';
 
@@ -101,6 +90,10 @@ class CollectingGaji extends Page
     public ?string $originatorNIK = null;
 
     public ?string $originatorNama = null;
+
+    public ?string $disetujuiNIK = null;
+
+    public ?string $disetujuiNama = null;
 
     /**
      * @var array<int, array{
@@ -119,16 +112,19 @@ class CollectingGaji extends Page
      */
     public array $daftarOriginator = [];
 
+    /**
+     * @var array<int, array{
+     *     nik: string,
+     *     nama: string
+     * }>
+     */
+    public array $daftarDisetujui = [];
+
     /*
-    |--------------------------------------------------------------------------
-    | Preview PDF (inline di modal, tanpa tab baru)
-    |--------------------------------------------------------------------------
-    |
-    | PDF disimpan di cache dengan token agar request tidak perlu
-    | mengirim filter sensitif lewat query string. iframe preview memakai
-    | route preview-pdf; tombol unduh memakai route download-pdf.
-    |
-    */
+     * Preview PDF. PDF disimpan di cache dengan token agar request tidak
+     * mengirim filter sensitif lewat query string. iframe memakai route
+     * preview-pdf; tombol unduh memakai route download-pdf.
+     */
 
     public ?string $previewToken = null;
 
@@ -138,11 +134,7 @@ class CollectingGaji extends Page
 
     public ?string $previewFilename = null;
 
-    /*
-    |--------------------------------------------------------------------------
-    | Dropdown Options
-    |--------------------------------------------------------------------------
-    */
+    // Opsi dropdown filter (diisi saat Tanggal Proses Gaji berubah).
 
     /**
      * @var array<int, string>
@@ -159,11 +151,7 @@ class CollectingGaji extends Page
      */
     public array $lokasiOptions = [];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Daftar Bukti Gaji (modal pemilih ...)
-    |--------------------------------------------------------------------------
-    */
+    // Modal pemilih No. Bukti Gaji.
 
     /**
      * @var array<int, array{
@@ -174,11 +162,7 @@ class CollectingGaji extends Page
      */
     public array $daftarBuktiGaji = [];
 
-    /*
-    |--------------------------------------------------------------------------
-    | Rekap Cost Center
-    |--------------------------------------------------------------------------
-    */
+    // Rekap Cost Center (tabel utama).
 
     /**
      * @var array<int, array<string, mixed>>
@@ -197,16 +181,20 @@ class CollectingGaji extends Page
     public bool $dataSudahAda = false;
 
     /*
-    |--------------------------------------------------------------------------
-    | Data Potongan Karyawan (popup via tombol Show, sumber: TMEMPPL)
-    |--------------------------------------------------------------------------
-    |
-    | NIK dan nomor rekening disimpan sebagai string agar nol di depan
-    | tidak hilang.
-    |
-    */
+     * Data Potongan Karyawan (popup tombol Show).
+     * Baris berasal dari TMEMPPL join TPRRMEMPII per tipe dan periode
+     * aktif pada tanggal proses. NIK/nomor rekening sebagai string agar
+     * nol di depan tidak hilang.
+     */
 
-    public string $tipePotongan = 'GAJI';
+    public ?string $tipePotongan = null;
+
+    /**
+     * Opsi Tipe Potongan dari data TMEMPPL.
+     *
+     * @var array<int, string>
+     */
+    public array $tipePotonganOptions = [];
 
     /**
      * @var array<int, array{
@@ -223,31 +211,18 @@ class CollectingGaji extends Page
 
     /**
      * Token agar state Alpine di modal selalu diinisialisasi ulang
-     * dengan data dummy segar setiap popup dibuka.
+     * dengan data terbaru setiap popup dibuka.
      */
     public int $potonganKey = 0;
 
-    /*
-    |--------------------------------------------------------------------------
-    | State Internal Organisasi
-    |--------------------------------------------------------------------------
-    |
-    | Digunakan untuk kebutuhan UPDATE THEMPSALREF.
-    |
-    | Field ini tidak perlu ditampilkan sebagai input teknis
-    | di halaman utama.
-    |
-    */
+    // State internal organisasi untuk UPDATE THEMPSALREF
+    // (tidak tampil sebagai input di halaman utama).
 
     public ?string $orgEselonInput = null;
 
     public ?string $orgCurTujuan = null;
 
-    /*
-    |--------------------------------------------------------------------------
-    | Detail Karyawan / Ri
-    |--------------------------------------------------------------------------
-    */
+    // Modal Rincian (detail karyawan per cost center).
 
     public ?string $costCenterAktif = null;
 
@@ -265,26 +240,9 @@ class CollectingGaji extends Page
     public float $totalYangBersangkutan = 0;
 
     /*
-    |--------------------------------------------------------------------------
-    | Mount
-    |--------------------------------------------------------------------------
-    */
-
-    public function mount(): void
-    {
-        //
-    }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Reactive Filters
-    |--------------------------------------------------------------------------
-    |
-    | Seluruh filter (tanggal, no. bukti, bank/kas, lokasi) bersifat live.
-    | Setiap perubahan menjalankan ulang query rekap secara otomatis
-    | tanpa tombol Show / modal / tombol Pilih.
-    |
-    */
+     * Seluruh filter (tanggal, no. bukti, bank/kas, lokasi) bersifat live;
+     * setiap perubahan menjalankan ulang query rekap tanpa tombol Show.
+     */
 
     private bool $suspendAutoRefresh = false;
 
@@ -294,11 +252,7 @@ class CollectingGaji extends Page
      */
     public ?string $tanggalValidTerakhir = null;
 
-    /*
-    |--------------------------------------------------------------------------
-    | No. Bukti Gaji (searchable, realtime)
-    |--------------------------------------------------------------------------
-    */
+    // No. Bukti Gaji: searchable realtime.
 
     public function updatedNoBuktiGaji(): void
     {
@@ -325,9 +279,11 @@ class CollectingGaji extends Page
             $this->noBuktiGaji = $clean;
         }
 
-        // Refresh eksplisit di sini (tidak mengandalkan hook susulan
-        // dari setter di atas) agar ketikan yang tersanitasi langsung
-        // memuat ulang rekap.
+        /*
+         * Refresh eksplisit di sini (tidak mengandalkan hook susulan
+         * dari setter di atas) agar ketikan yang tersanitasi langsung
+         * memuat ulang rekap.
+         */
         $this->resetPreview();
         $this->refreshRekap();
     }
@@ -352,18 +308,14 @@ class CollectingGaji extends Page
         $this->refreshRekap();
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Ketika Tanggal Proses Gaji Berubah
-    |--------------------------------------------------------------------------
-    */
+    // Tanggal Proses Gaji berubah.
 
     public function updatedTanggalProsesGaji(): void
     {
         /*
-         * Validasi ketikan manual: hanya YYYY-MM-DD kalender valid
-         * yang diteruskan. Nilai invalid dikembalikan ke tanggal
-         * valid terakhir tanpa menjalankan query.
+         * Validasi ketikan manual: hanya YYYY-MM-DD kalender valid yang
+         * diteruskan; nilai invalid dikembalikan ke tanggal valid
+         * terakhir tanpa menjalankan query.
          */
         if (
             filled($this->tanggalProsesGaji)
@@ -442,15 +394,13 @@ class CollectingGaji extends Page
             $this->suspendAutoRefresh = false;
         }
 
-        // Auto load: tanggal saja menampilkan seluruh rekap.
+        /*
+         * Auto load: tanggal saja menampilkan seluruh rekap.
+         */
         $this->refreshRekap();
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Rekap (auto load + tombol Show manual)
-    |--------------------------------------------------------------------------
-    */
+    // Rekap: auto load + tombol Show manual.
 
     protected function refreshRekap(): void
     {
@@ -463,16 +413,9 @@ class CollectingGaji extends Page
         }
 
         /*
-         * Query kombinasi filter yang aktif via service.
-         * Filter kosong = seluruh data sesuai tanggal.
-         *
-         * Service yang menentukan:
-         *
-         * 1. Jika data filter sudah ada di TMEMPSALPAY
-         *    -> gunakan TMEMPSALPAY.
-         *
-         * 2. Jika belum ada
-         *    -> fallback ke VEMPSALPAY.
+         * Query kombinasi filter aktif via service; filter kosong = seluruh
+         * data sesuai tanggal. Service menentukan sumbernya: data sudah
+         * ada di TMEMPSALPAY -> pakai itu; belum -> fallback VEMPSALPAY.
          */
         $result = $this->getService()->getRekapReactive(
             tanggalProsesGaji: (string) $this->tanggalProsesGaji,
@@ -501,15 +444,10 @@ class CollectingGaji extends Page
     }
 
     /*
-    |--------------------------------------------------------------------------
-    | Tombol Show: refresh rekap + buka popup potongan karyawan.
-    |--------------------------------------------------------------------------
-    |
-    | Dipakai HANYA oleh tombol Show di blade. Alur insert()/delete()
-    | tetap memanggil showRekapCostCenter() agar popup potongan
-    | tidak ikut muncul saat insert/delete.
-    |
-    */
+     * Tombol Show khusus blade: refresh rekap + buka popup potongan.
+     * insert()/delete() tetap memanggil showRekapCostCenter() agar popup
+     * potongan tidak ikut muncul.
+     */
 
     public function tampilPotonganKaryawan(): void
     {
@@ -525,15 +463,19 @@ class CollectingGaji extends Page
         $this->bukaPotonganKaryawan();
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Popup Data Potongan Karyawan (sumber: TMEMPPL, bukan dummy)
-    |--------------------------------------------------------------------------
-    */
+    // Popup Data Potongan Karyawan (sumber: TMEMPPL join TPRRMEMPII).
 
     public function bukaPotonganKaryawan(): void
     {
-        $this->tipePotongan = 'GAJI';
+        $this->tipePotonganOptions = $this->getService()->getTipePotonganOptions();
+
+        if (
+            blank($this->tipePotongan)
+            || ! in_array($this->tipePotongan, $this->tipePotonganOptions, true)
+        ) {
+            $this->tipePotongan = $this->tipePotonganOptions[0] ?? null;
+        }
+
         $this->muatUlangPotongan();
 
         $this->dispatch('open-modal', id: self::MODAL_POTONGAN);
@@ -541,8 +483,9 @@ class CollectingGaji extends Page
 
     /**
      * Dropdown Tipe Potongan di dalam popup bersifat live: setiap ganti
-     * tipe, baris dimuat ulang dari TMEMPPL. Hapusan tombol minus ikut
-     * ter-reset karena sumber kebenaran kembali ke database.
+     * tipe, baris dimuat ulang dari TMEMPPL join TPRRMEMPII. Hapusan
+     * tombol minus ikut ter-reset karena sumber kebenaran kembali ke
+     * database.
      */
     public function updatedTipePotongan(): void
     {
@@ -551,7 +494,7 @@ class CollectingGaji extends Page
 
     private function muatUlangPotongan(): void
     {
-        if (blank($this->tanggalProsesGaji)) {
+        if (blank($this->tanggalProsesGaji) || blank($this->tipePotongan)) {
             $this->daftarPotongan = [];
             $this->potonganKey++;
 
@@ -566,27 +509,72 @@ class CollectingGaji extends Page
     }
 
     /**
-     * Handler sementara tombol OK: hanya notifikasi, tanpa penyimpanan
-     * ke THEMPPL maupun daftar gaji.
+     * Tombol minus popup: hapus satu baris di sisi server supaya OK
+     * hanya menyimpan baris yang tersisa. Sumber kebenaran tetap
+     * database: daftar tampil utuh kembali saat popup dimuat ulang.
      */
-    public function okPotonganKaryawan(int $jumlah = 0): void
+    public function hapusBarisPotongan(int $index): void
     {
+        unset($this->daftarPotongan[$index]);
+
+        $this->daftarPotongan = array_values($this->daftarPotongan);
+
+        /*
+         * Key naik supaya state Alpine di modal diinisialisasi ulang
+         * dengan daftar terbaru.
+         */
+        $this->potonganKey++;
+    }
+
+    /**
+     * Tombol OK popup: simpan baris yang tersisa ke THEMPL.
+     *
+     * Seluruh keputusan validasi ada di service; sumber baris adalah
+     * $daftarPotongan milik server (hapus minus juga di sisi server).
+     * Popup ditutup setelah sukses; buka ulang memuat data terbaru.
+     */
+    public function okPotonganKaryawan(): void
+    {
+        $error = blank($this->tanggalProsesGaji)
+            ? $this->getService()->validateTanggalTerisi($this->tanggalProsesGaji)
+            : $this->getService()->validatePotongan(
+                $this->daftarPotongan,
+                (string) $this->tanggalProsesGaji,
+            );
+
+        if ($error !== null) {
+            $this->notifyGuard($error);
+
+            return;
+        }
+
+        try {
+            $jumlah = $this->getService()->simpanPotonganKaryawan(
+                $this->daftarPotongan,
+                (string) $this->tanggalProsesGaji,
+            );
+        } catch (\RuntimeException $e) {
+            Notification::make()
+                ->danger()
+                ->title($e->getMessage())
+                ->send();
+
+            return;
+        }
+
         Notification::make()
-            ->info()
-            ->title('Data potongan siap diproses (simulasi)')
-            ->body("{$jumlah} baris tipe {$this->tipePotongan}. Belum disimpan ke database.")
+            ->success()
+            ->title("OK, {$jumlah} baris potongan tersimpan ke THEMPL.")
             ->send();
+
+        $this->dispatch('close-modal', id: self::MODAL_POTONGAN);
     }
 
     /*
-    |--------------------------------------------------------------------------
-    | Pilih No. Bukti Gaji (tombol ... + modal)
-    |--------------------------------------------------------------------------
-    |
-    | Jalan pintas mengisi 3 filter sekaligus. Rekap ikut ter-refresh
-    | otomatis lewat pola LIKE yang sama dengan filter reactive.
-    |
-    */
+     * Pilih No. Bukti Gaji (tombol ... + modal): jalan pintas mengisi
+     * 3 filter sekaligus. Rekap ter-refresh dengan pola LIKE yang sama
+     * dengan filter reactive.
+     */
 
     public function pilihNoBukti(): void
     {
@@ -642,17 +630,10 @@ class CollectingGaji extends Page
         $this->dispatch('close-modal', id: self::MODAL_DAFTAR_BUKTI);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | RI - Lihat Daftar Karyawan
-    |--------------------------------------------------------------------------
-    */
+    // Rincian: lihat daftar karyawan per cost center.
 
     public function lihatDaftarKaryawan(int $rowIndex): void
     {
-        /*
-         * Ambil baris yang diklik.
-         */
         $row = $this->rekapCostCenter[$rowIndex] ?? null;
 
         if (
@@ -662,15 +643,6 @@ class CollectingGaji extends Page
             return;
         }
 
-        /*
-         * Ambil detail karyawan berdasarkan:
-         *
-         * tanggal proses
-         * unit organisasi
-         * bank/kas
-         * lokasi
-         * nomor bukti
-         */
         $detail = $this->getService()->getDetailKaryawan(
             tanggalProsesGaji: (string) $this->tanggalProsesGaji,
             orgCur: (string) $row['org_cur'],
@@ -679,46 +651,23 @@ class CollectingGaji extends Page
             nomorBukti: $this->noBuktiGaji,
         );
 
-        /*
-         * Informasi header modal Ri.
-         */
         $this->costCenterAktif = (string) $row['cost_center'];
         $this->namaDivisiAktif = (string) $row['lokasi'];
 
-        /*
-         * Detail karyawan.
-         */
         $this->karyawanRincian = $detail['rows'];
-
-        /*
-         * Total.
-         */
         $this->totalBesarGaji = $detail['total_besar_gaji'];
         $this->totalPihakLain = $detail['total_pihak_lain'];
         $this->totalYangBersangkutan = $detail['total_yang_bersangkutan'];
 
-        /*
-         * Buka modal Ri.
-         */
         $this->dispatch('open-modal', id: self::MODAL_RINCIAN);
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Kembali dari Detail Karyawan
-    |--------------------------------------------------------------------------
-    */
 
     public function kembaliKeRekapGaji(): void
     {
         $this->dispatch('close-modal', id: self::MODAL_RINCIAN);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Gaji Non Corporate
-    |--------------------------------------------------------------------------
-    */
+    // Gaji non-corporate.
 
     public function jumlahGajiNonCorporate(): void
     {
@@ -726,15 +675,9 @@ class CollectingGaji extends Page
     }
 
     /*
-    |--------------------------------------------------------------------------
-    | PRINT
-    |--------------------------------------------------------------------------
-    |
-    | Method ini dipertahankan dari coding sebelumnya.
-    | Kalau tombol Print di Blade dibuat non-functional,
-    | method ini tidak akan dipanggil.
-    |
-    */
+     * Print: muat daftar otorisator/originator, reset pilihan & preview,
+     * lalu buka modal pilihan print.
+     */
 
     public function print(): void
     {
@@ -748,12 +691,15 @@ class CollectingGaji extends Page
 
         $this->daftarOtorisator = $this->getService()->getOtorisator();
         $this->daftarOriginator = $this->getService()->getOriginator();
+        $this->daftarDisetujui = $this->getService()->getDisetujui();
 
         $this->jenisPrint = 'rincian';
         $this->otorisatorNIK = null;
         $this->otorisatorNama = null;
         $this->originatorNIK = null;
         $this->originatorNama = null;
+        $this->disetujuiNIK = null;
+        $this->disetujuiNama = null;
 
         $this->resetPreview();
 
@@ -776,20 +722,36 @@ class CollectingGaji extends Page
         $this->originatorNama = $nama;
     }
 
+    public function pilihDisetujui(
+        string $nik,
+        string $nama
+    ): void {
+        $this->disetujuiNIK = $nik;
+        $this->disetujuiNama = $nama;
+    }
+
     public function konfirmasiCetak(): void
     {
         /*
-         * Seluruh keputusan validasi ada di service. Page hanya
-         * menampilkan hasilnya sebagai notifikasi.
-         *
-         * Modal sengaja TIDAK ditutup: hasil PDF ditampilkan inline
-         * di modal yang sama lewat iframe, tanpa membuka tab baru.
+         * Validasi & keputusan ada di service; page hanya menampilkan
+         * hasilnya sebagai notifikasi. Modal sengaja TIDAK ditutup:
+         * PDF ditampilkan inline lewat iframe di modal preview terpisah.
          */
+        $rekapCetak = $this->getService()->getRekapCetak(
+            tanggalProsesGaji: (string) $this->tanggalProsesGaji,
+            bankKas: $this->bankKas,
+            lokasi: $this->lokasi,
+            nomorBukti: $this->noBuktiGaji,
+            daftarEselon: $this->parseOrgEselon(),
+            rekapLayar: $this->rekapCostCenter,
+        );
+
         $error = $this->getService()->validatePrint(
             $this->otorisatorNIK,
             $this->originatorNIK,
+            $this->disetujuiNIK,
             $this->dataLoaded,
-            $this->rekapCostCenter,
+            $rekapCetak,
         );
 
         if ($error !== null) {
@@ -805,13 +767,14 @@ class CollectingGaji extends Page
                 'lokasi' => $this->lokasi,
                 'nomorBukti' => $this->noBuktiGaji,
             ],
-            $this->rekapCostCenter,
+            $rekapCetak,
             $this->jenisPrint,
             $this->otorisatorNIK,
             $this->otorisatorNama,
             $this->originatorNIK,
             $this->originatorNama,
-            $this->daftarOtorisator,
+            $this->disetujuiNIK,
+            $this->disetujuiNama,
         );
 
         $this->previewToken = $preview['token'];
@@ -834,15 +797,10 @@ class CollectingGaji extends Page
     }
 
     /*
-    |--------------------------------------------------------------------------
-    | Preview PDF (modal terpisah)
-    |--------------------------------------------------------------------------
-    |
-    | resetPreview() dipakai setiap kali filter berubah supaya PDF
-    | basi tidak lagi ditampilkan. kembaliKePilihan() menutup modal
-    | preview dan membuka kembali form pilihan (pilihan dipertahankan).
-    |
-    */
+     * Preview PDF (modal terpisah). resetPreview() dipakai setiap filter
+     * berubah supaya PDF basi tidak tampil; kembaliKePilihan() membuka
+     * kembali form pilihan dengan pilihan dipertahankan.
+     */
 
     public function tutupPreview(): void
     {
@@ -909,15 +867,7 @@ class CollectingGaji extends Page
         $notification->send();
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | INSERT
-    |--------------------------------------------------------------------------
-    |
-    | INSERT:
-    | TMEMPSALPAY
-    |
-    */
+    // INSERT TMEMPSALPAY.
 
     public function insert(): void
     {
@@ -939,10 +889,7 @@ class CollectingGaji extends Page
                 nomorBukti: $this->noBuktiGaji ?? '%',
                 bankKas: $this->bankKas ?? '%',
                 lokasi: $this->lokasi ?? '%',
-                iUser: (string) (
-                    auth()->user()?->getAuthIdentifier()
-                    ?? self::FALLBACK_USER
-                ),
+                iUser: Actor::identifier(),
                 daftarEselon: $this->parseOrgEselon(),
             );
         } catch (\RuntimeException $e) {
@@ -960,24 +907,13 @@ class CollectingGaji extends Page
             ->send();
 
         /*
-         * Jalankan SHOW kembali.
-         *
-         * Setelah INSERT:
-         * dataSudahAda = true
-         * sehingga tabel sekarang membaca TMEMPSALPAY.
+         * SHOW kembali: setelah INSERT dataSudahAda = true sehingga
+         * tabel sekarang membaca TMEMPSALPAY.
          */
         $this->showRekapCostCenter();
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | UPDATE
-    |--------------------------------------------------------------------------
-    |
-    | UPDATE:
-    | THEMPSALREF
-    |
-    */
+    // UPDATE THEMPSALREF.
 
     public function update(): void
     {
@@ -1025,15 +961,7 @@ class CollectingGaji extends Page
         return $this->getService()->parseOrgEselon($this->orgEselonInput);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | DELETE
-    |--------------------------------------------------------------------------
-    |
-    | DELETE:
-    | TMEMPSALPAY
-    |
-    */
+    // DELETE TMEMPSALPAY.
 
     public function delete(): void
     {
@@ -1081,21 +1009,11 @@ class CollectingGaji extends Page
             ->send();
 
         /*
-         * SHOW kembali.
-         *
-         * Setelah DELETE, TMEMPSALPAY tidak lagi mempunyai
-         * data untuk filter tersebut.
-         *
-         * Service akan fallback kembali ke VEMPSALPAY.
+         * SHOW kembali: TMEMPSALPAY tidak lagi memuat data filter ini,
+         * service akan fallback kembali ke VEMPSALPAY.
          */
         $this->showRekapCostCenter();
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | CANCEL
-    |--------------------------------------------------------------------------
-    */
 
     public function cancel(): void
     {
@@ -1120,12 +1038,6 @@ class CollectingGaji extends Page
         $this->dispatch(self::EVENT_FORM_RESET);
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CLOSE
-    |--------------------------------------------------------------------------
-    */
-
     public function close(): void
     {
         $this->redirect(
@@ -1133,11 +1045,7 @@ class CollectingGaji extends Page
         );
     }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Nama Bulan Indonesia
-    |--------------------------------------------------------------------------
-    */
+    // Dipakai Blade (heading modal Daftar Bukti Gaji).
 
     public function namaBulanIndonesia(
         string $tanggal
@@ -1146,13 +1054,9 @@ class CollectingGaji extends Page
     }
 
     /*
-    |--------------------------------------------------------------------------
-    | Total Rekap (footer tabel)
-    |--------------------------------------------------------------------------
-    |
-    | Komputasi dipusatkan di sini agar Blade hanya menampilkan.
-    |
-    */
+     * Total rekap (footer tabel): komputasi dipusatkan di sini agar
+     * Blade hanya menampilkan.
+     */
 
     public function sumRekap(string $kolom): float
     {

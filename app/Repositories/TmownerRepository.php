@@ -32,8 +32,18 @@ class TmownerRepository
     public function findOriginator(): Collection
     {
         return Tmowner::query()
-            ->select(['i_emp_own2', 'n_emp_own2', 'e_pos_own2'])
+            ->select(['i_emp_own2', 'n_emp_own2'])
             ->where('c_trans', 'UPH')
+            ->where('c_org_id', 'CO')
+            ->orderBy('i_emp_own2')
+            ->get();
+    }
+
+    public function findDisetujui(): Collection
+    {
+        return Tmowner::query()
+            ->select(['i_emp_own2', 'n_emp_own2'])
+            ->where('c_trans', 'TR6')
             ->where('c_org_id', 'CO')
             ->orderBy('i_emp_own2')
             ->get();

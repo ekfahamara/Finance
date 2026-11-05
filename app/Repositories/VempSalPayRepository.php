@@ -152,12 +152,18 @@ class VempSalPayRepository
      *
      * Filter nomor/bank/lokasi tetap aktif (di FD di-comment) karena
      * Show mewajibkan ketiganya; JOIN dibuat inner sesuai FD.
+     *
+     * $grupkanBank menambah a.c_bank_gaji ke SELECT sekaligus GROUP BY supaya
+     * nominal per bank tidak tercampur. Dipakai jalur print saja; layar tetap
+     * memakai GROUP BY FD apa adanya. Kolom baru disisipkan setelah kolom
+     * ke-4 karena ORDER BY 1, 2, 4 mengacu nomor urut select.
      */
     public function findRekapCostCenter(
         string $tanggalProsesGaji,
         ?string $nomorGaji = null,
         ?string $bankGaji = null,
         ?string $lokasiBayar = null,
+        bool $grupkanBank = false,
     ): Collection {
         return VempSalPay::query()
             ->from('vempsalpay as a')
@@ -190,6 +196,12 @@ class VempSalPayRepository
             )
             ->selectRaw(
                 'SUM(a.v_emp_potgaji) AS pihak_lain'
+            )
+            ->when(
+                $grupkanBank,
+                fn ($query) => $query->selectRaw(
+                    'a.c_bank_gaji AS bank_gaji'
+                )
             )
             ->selectRaw(
                 'SUM(a.v_emp_tunjgaji) - SUM(a.v_emp_potgaji) AS yang_bersangkutan'
@@ -225,14 +237,54 @@ class VempSalPayRepository
                     $lokasiBayar
                 )
             )
-            ->groupBy(
+            ->groupBy([
                 'a.c_org_echl',
                 'a.c_org_cur',
                 'b.n_org',
                 'a.c_emp_payloc',
-                'a.c_cost'
+                'a.c_cost',
+            ])
+            ->when(
+                $grupkanBank,
+                fn ($query) => $query->groupBy('a.c_bank_gaji')
             )
             ->orderByRaw('1, 2, 4')
             ->get();
+    }
+
+    /**
+     * Daftar kode COA (c_cost) unik untuk judul Rekapitulasi.
+     * Kolom nomor bukti di VEMPSALPAY adalah i_jour.
+     *
+     * @return array<int, string>
+     */
+    public function findDistinctCostCodes(
+        string $tanggalProsesGaji,
+        ?string $nomorBukti = null,
+        ?string $bankKas = null,
+        ?string $lokasi = null,
+    ): array {
+        return VempSalPay::query()
+            ->select('c_cost')
+            ->whereDate('d_proc_gaji', $tanggalProsesGaji)
+            ->when(
+                filled($nomorBukti),
+                fn ($query) => $query->where('i_jour', 'like', $nomorBukti)
+            )
+            ->when(
+                filled($bankKas),
+                fn ($query) => $query->where('c_bank_gaji', 'like', $bankKas)
+            )
+            ->when(
+                filled($lokasi),
+                fn ($query) => $query->where('c_emp_payloc', 'like', $lokasi)
+            )
+            ->distinct()
+            ->pluck('c_cost')
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
     }
 }
