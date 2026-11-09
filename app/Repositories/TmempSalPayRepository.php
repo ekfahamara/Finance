@@ -262,9 +262,11 @@ class TmempSalPayRepository
      * Kolom cost_center/org_cur adalah alias bantu untuk Blade (tidak ada di FD).
      *
      * $grupkanBank menambah a.c_bank_gaji ke SELECT sekaligus GROUP BY supaya
-     * nominal per bank tidak tercampur. Dipakai jalur print saja; layar tetap
-     * memakai GROUP BY FD apa adanya. Kolom baru disisipkan setelah kolom
-     * ke-4 karena ORDER BY 1, 2, 4 mengacu nomor urut select.
+     * nominal per bank tidak tercampur. $grupkanKode melakukan hal yang sama
+     * untuk a.c_cost agar rekap cetak bisa dipecah per kode. Dipakai jalur
+     * print saja; layar tetap memakai GROUP BY FD apa adanya. Kolom baru
+     * disisipkan setelah kolom ke-4 karena ORDER BY 1, 2, 4 mengacu nomor
+     * urut select.
      *
      * @param  array<int, string>|null  $daftarEselon
      */
@@ -275,6 +277,7 @@ class TmempSalPayRepository
         ?string $nomorBukti = null,
         ?array $daftarEselon = null,
         bool $grupkanBank = false,
+        bool $grupkanKode = false,
     ): Collection {
         return Tmempsalpay::query()
             ->from('tmempsalpay as a')
@@ -314,6 +317,12 @@ class TmempSalPayRepository
                     'a.c_bank_gaji AS bank_gaji'
                 )
             )
+            ->when(
+                $grupkanKode,
+                fn ($query) => $query->selectRaw(
+                    'a.c_cost AS c_cost'
+                )
+            )
             ->selectRaw(
                 'SUM(a.v_emp_tunjgaji) - SUM(a.v_emp_potgaji) AS yang_bersangkutan'
             )
@@ -351,6 +360,10 @@ class TmempSalPayRepository
             ->when(
                 $grupkanBank,
                 fn ($query) => $query->groupBy('a.c_bank_gaji')
+            )
+            ->when(
+                $grupkanKode,
+                fn ($query) => $query->groupBy('a.c_cost')
             )
             ->orderByRaw('1, 2, 4')
             ->get();
@@ -510,7 +523,7 @@ class TmempSalPayRepository
                 $lokasiBayar,
             ]
         );
-    } 
+    }
 
     public function getBankGajiByReferensi(
         string $tglProsesGaji,

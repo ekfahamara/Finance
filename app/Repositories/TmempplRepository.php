@@ -43,7 +43,25 @@ class TmempplRepository
                 a.v_emp_prdpay as nilai_potongan
             ')
             ->get();
-        }
+    }
+
+    /**
+     * Tipe potongan yang tersedia di TMEMPPL untuk dropdown popup.
+     *
+     * @return Collection<int, uppercase-string>
+     */
+    public function findDistinctTypes(): Collection
+    {
+        return Tmemppl::query()
+            ->select('c_type')
+            ->distinct()
+            ->orderBy('c_type')
+            ->pluck('c_type')
+            ->filter(fn ($value): bool => filled($value))
+            ->map(fn ($value): string => strtoupper(trim((string) $value)))
+            ->unique()
+            ->values();
+    }
 
     public function create(array $data): Tmemppl
     {

@@ -44,28 +44,50 @@ final class GenerateCollectingGajiPdfAction
         $eselonNames = $this->service->getEselonNameMap();
 
         /*
-         * Bank tidak dipilih = semua bank tercetak; rekap yang dikirim Page
-         * sudah dipecah per bank (grupkanBank), bukan di-regroup di sini.
-         * Bank dipilih -> jalur tunggal, grup kosong dan Blade memakai jalur lama.
+         * Cetak selalu dipecah per kode + bank + lokasi. Bank/lokasi yang
+         * tidak dipilih memakai nilai tiap baris; yang dipilih menjadi nilai
+         * tetap semua grup. Jika hanya terbentuk satu grup, layout satu
+         * lembar lama dipertahankan agar tidak berubah.
          */
-        $multiBank = blank($filter['bankKas']);
+        $perBank = blank($filter['bankKas']);
+        $perLokasi = blank($filter['lokasi']);
+
+        $grupCetak = $jenisPrint === 'rekap'
+            ? $this->service->buildRekapPdfRowsPerGroup(
+                $rekapCostCenter,
+                $eselonNames,
+                $perBank,
+                $perLokasi,
+                $filter['bankKas'] ?? null,
+                $filter['lokasi'] ?? null,
+                perKode: true,
+            )
+            : $this->service->buildRincianPdfRowsPerGroup(
+                $filter,
+                $rekapCostCenter,
+                $perBank,
+                $perLokasi,
+                perKode: true,
+            );
+
+        $grouped = count($grupCetak) > 1;
 
         $rows = [];
         $grupBank = [];
 
-        if ($multiBank) {
-            $grupBank = $jenisPrint === 'rekap'
-                ? $this->service->buildRekapPdfRowsPerBank($rekapCostCenter, $eselonNames)
-                : $this->service->buildRincianPdfRowsPerBank($filter, $rekapCostCenter);
-
-            $bankNama = CollectingGajiService::bankGroupLabel();
+        if ($grouped) {
+            $grupBank = $grupCetak;
         } else {
-            $rows = $jenisPrint === 'rekap'
-                ? $this->service->buildRekapPdfRows($rekapCostCenter, $eselonNames)
-                : $this->service->buildRincianPdfRows($filter, $rekapCostCenter);
-
-            $bankNama = trim((string) $filter['bankKas']);
+            $rows = $grupCetak[0]['rows'] ?? [];
         }
+
+        $grupTunggal = $grupCetak[0] ?? null;
+
+        $bankNama = ! $grouped && filled($grupTunggal['bank'] ?? null)
+            ? trim((string) $grupTunggal['bank'])
+            : ($perBank
+                ? CollectingGajiService::bankGroupLabel()
+                : trim((string) $filter['bankKas']));
 
         $carbon = Carbon::parse((string) $filter['tanggalProsesGaji']);
 
@@ -83,10 +105,18 @@ final class GenerateCollectingGajiPdfAction
                 ),
         );
 
+        $lokasiJudul = trim((string) ($filter['lokasi'] ?? ''));
+
+        if ($lokasiJudul === '' && ! $grouped) {
+            $lokasiJudul = trim((string) ($grupTunggal['lokasi'] ?? ''));
+        }
+
+        $lokasiJudul = $lokasiJudul !== '' ? $lokasiJudul : '-';
+
         $judulLines = [
             'REKAPITULASI PEMBAYARAN '.$eCost,
             'VIA '.$bankNama,
-            '('.($filter['lokasi'] ?? '-').')',
+            '('.$lokasiJudul.')',
             'BULAN '.strtoupper($this->service->bulanIndonesia((int) $carbon->format('n'))).' TAHUN '.$carbon->format('Y'),
         ];
 
@@ -96,10 +126,22 @@ final class GenerateCollectingGajiPdfAction
             $judul .= ' - RINCIAN PER NIK';
         }
 
-        if ($multiBank) {
+        if ($grouped) {
             foreach ($grupBank as &$grup) {
                 $lines = $judulLines;
-                $lines[1] = 'VIA '.$grup['bank'];
+
+                if ($grup['kode_raw'] !== '') {
+                    $lines[0] = 'REKAPITULASI PEMBAYARAN '.$grup['kode'];
+                }
+
+                if ($perBank) {
+                    $lines[1] = 'VIA '.$grup['bank'];
+                }
+
+                if ($perLokasi) {
+                    $lokasiGrup = trim($grup['lokasi']);
+                    $lines[2] = '('.(($lokasiGrup !== '') ? $lokasiGrup : '-').')';
+                }
 
                 $grup['judul_lines'] = $lines;
                 $grup['judul'] = implode(' ', $lines)
