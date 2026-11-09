@@ -2,6 +2,7 @@
 
 namespace App\Actions\PembayaranGaji;
 
+use App\Support\Terbilang;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Carbon;
 
@@ -11,7 +12,7 @@ final class GeneratePembayaranGajiPdfAction
      * @param  array<string, mixed>  $data
      * @param  array<int, array<string, mixed>>  $rincianGaji
      * @param  array<string, mixed>  $formNotaTransfer
-     * @return array{judul: string, info: array<string, string>, rows: array<int, array<string, mixed>>, total: array<string, float>, filename: string, pdf: string}
+     * @return array{judul: string, info: array<string, mixed>, rows: array<int, array<string, mixed>>, total: array<string, float>, filename: string, pdf: string}
      */
     public function handle(
         array $data,
@@ -51,6 +52,12 @@ final class GeneratePembayaranGajiPdfAction
                 'besar_gaji' => $besar,
                 'potongan' => $potongan,
                 'jumlah_dibayar' => $bayar,
+                'nomor_ref' => $row['i_inv_gaji'] ?? '-',
+                'coa' => $row['c_cost'] ?? '-',
+                'uraian' => $row['nama_unit'] ?? '-',
+                'nilai_transaksi' => $bayar,
+                'kurs' => 'IDR',
+                'jumlah' => $bayar,
             ];
         }
 
@@ -70,8 +77,36 @@ final class GeneratePembayaranGajiPdfAction
             ? 'TRA (Kawat / Cable Transfer)'
             : 'TRB (Surat / Mail Transfer)';
 
+        $tanggalTransaksi = ($tglProses !== '-' && filled($tglProses))
+            ? Carbon::parse((string) $tglProses)->format('d-m-Y')
+            : '-';
+
+        $kodePon = collect([
+            $data['pon_no'] ?? null,
+            $data['pon_seq'] ?? null,
+            $data['pon_sub'] ?? null,
+        ])
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->implode('.');
+
+        $buktiPendukung = collect($rincianGaji)
+            ->pluck('i_inv_gaji')
+            ->map(fn ($value) => trim((string) $value))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $rekSumber = collect([
+            trim((string) ($data['rek_bayar_no'] ?? '')),
+            trim((string) ($data['rek_bayar_nama'] ?? '')),
+        ])
+            ->filter()
+            ->implode(' - ');
+
         $info = [
-            'judul' => 'BUKTI PEMBAYARAN GAJI',
+            'judul' => 'BUKTI KAS/BANK PENGELUARAN',
             'perusahaan' => 'PT DIRGANTARA INDONESIA (PERSERO)',
             'direktorat' => 'DIREKTORAT KEUANGAN, MANAJEMEN RISIKO & SDM',
             'divisi' => 'DIVISI PERBENDAHARAAN / CASHOUT (KAS KELUAR)',
@@ -98,6 +133,20 @@ final class GeneratePembayaranGajiPdfAction
             'otorisator' => trim(($formNotaTransfer['operator_nik'] ?? '').' - '.($formNotaTransfer['operator_nama'] ?? ''), ' -') ?: '-',
             'otorisator_jabatan' => $formNotaTransfer['operator_jabatan'] ?? '-',
             'originator' => trim(($formNotaTransfer['originator_nik'] ?? '').' - '.($formNotaTransfer['originator_nama'] ?? ''), ' -') ?: '-',
+            'nomor' => $noBuktiMedia,
+            'nomor_transaksi' => $data['nomor_bukti'] ?? '-',
+            'tanggal_transaksi' => $tanggalTransaksi,
+            'kode_organisasi' => $data['c_org_id'] ?? $prefix,
+            'tanggal_pembayaran' => $carbon->format('d-m-Y'),
+            'kode_pon' => $kodePon !== '' ? $kodePon : '-',
+            'dibayarkan_kepada' => $formNotaTransfer['nama_penerima'] ?? '-',
+            'uang_sejumlah' => $totalPembayaran,
+            'terbilang' => Terbilang::rupiah($totalPembayaran),
+            'untuk_keperluan' => $data['uraian_pembayaran'] ?? 'Pembayaran Gaji Karyawan',
+            'bukti_pendukung' => $buktiPendukung,
+            'cara_pembayaran' => $data['cara_pembayaran'] ?? 'TRF',
+            'cek_giro' => filled($data['no_giro_cek'] ?? null) ? $data['no_giro_cek'] : '-',
+            'rek_sumber' => $rekSumber !== '' ? $rekSumber : '-',
             'printedBy' => $printedBy,
             'printedAt' => now('Asia/Jakarta')->format('d/m/Y H:i'),
         ];

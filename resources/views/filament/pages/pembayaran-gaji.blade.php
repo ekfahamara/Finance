@@ -1,5 +1,5 @@
 <x-filament-panels::page>
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between print:hidden">
         <nav
             aria-label="Breadcrumb"
             class="flex items-center gap-2 text-sm"
@@ -34,15 +34,17 @@
     </div>
 
     {{-- Form Input Pembayaran Gaji --}}
-    <form wire:submit.prevent="insert" class="mt-6">
+    <form wire:submit.prevent="insert" class="mt-6 print:hidden">
         {{ $this->form }}
     </form>
 
     {{-- Tabel Rincian Gaji (Komponen No. 10 & 11) --}}
-    @include('filament.pages.partials.rincian-gaji')
+    <div class="print:hidden">
+        @include('filament.pages.partials.rincian-gaji')
+    </div>
 
     {{-- Action Buttons (Print, Insert, Update, Delete, Cancel, Close) --}}
-    <div class="mt-6 flex w-full justify-center">
+    <div class="mt-6 flex w-full justify-center print:hidden">
         <div class="flex flex-wrap items-center justify-center gap-3">
 
             <x-filament::button
@@ -106,11 +108,15 @@
     </div>
      
     {{-- Modal List Bukti Gaji Livewire --}}
-    <livewire:list-bukti-gaji />
+    <div class="print:hidden">
+        <livewire:list-bukti-gaji />
+    </div>
 
     {{-- Modal Print Voucher Kas Keluar --}}
     @include('filament.pages.partials.modal-print-voucher')
 
     {{-- Modal FormNotaTransfer --}}
-    @include('filament.pages.partials.modal-form-nota-transfer')
+    <div class="print:hidden">
+        @include('filament.pages.partials.modal-form-nota-transfer')
+    </div>
 </x-filament-panels::page>

@@ -1,153 +1,234 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>{{ $info['judul'] ?? 'BUKTI PEMBAYARAN GAJI' }} - {{ $info['no_bukti_media'] ?? '-' }}</title>
+    <title>{{ $info['judul'] ?? 'BUKTI KAS/BANK PENGELUARAN' }} - {{ $info['nomor'] ?? '-' }}</title>
     <style>
-        @page { margin: 12mm 15mm; }
+        @page { margin: 10mm 12mm; }
 
-        body { font-family: DejaVu Sans, sans-serif; font-size: 10px; color: #000; }
-        h1 { font-size: 15px; margin: 0; text-transform: uppercase; }
-        h2 { text-align: center; font-size: 14px; margin: 0 0 8px 0; border: 2px solid #000; padding: 4px 8px; display: inline-block; }
-        .sub { font-size: 9px; color: #333; margin: 1px 0; }
-        .kop { width: 100%; border-bottom: 2px solid #000; margin-bottom: 10px; padding-bottom: 8px; }
+        * { box-sizing: border-box; }
+
+        body { font-family: DejaVu Sans, sans-serif; font-size: 9px; color: #000; }
+
+        table { width: 100%; border-collapse: collapse; }
+
+        .kop { margin-bottom: 2px; }
         .kop td { border: none; vertical-align: middle; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-        th, td { border: 1px solid #000; padding: 4px 6px; }
-        th { background: #eee; font-weight: bold; text-align: center; }
-        td.num { text-align: right; }
-        td.ctr { text-align: center; }
-        tr.total td { font-weight: bold; }
-        .info td { border: none; padding: 1px 4px; vertical-align: top; }
-        .box { border: 1px solid #000; padding: 6px; margin-bottom: 8px; }
-        .box-title { font-weight: bold; text-transform: uppercase; margin-bottom: 4px; }
+        .kop .logo { width: 70px; }
+        .kop .logo img { width: 58px; height: 58px; }
+        .kop .judul { text-align: center; }
+        .kop .judul h1 { font-size: 15px; margin: 0; text-transform: uppercase; letter-spacing: .4px; }
+        .kop .judul .nomor { font-size: 9px; margin-top: 2px; }
+        .kop .corporate { text-align: right; font-size: 10px; font-weight: bold; text-transform: uppercase; }
 
-        .detail-table { page-break-inside: auto; }
-        .detail-table thead { display: table-header-group; }
-        .detail-table tr { page-break-inside: avoid; }
+        .line { border-bottom: 2px solid #000; margin: 3px 0 5px; }
+
+        .info td { border: 1px solid #000; padding: 2px 4px; vertical-align: top; }
+        .info .label { font-weight: bold; }
+        .info .value { padding-left: 8px; }
+
+        .pay { margin-top: 4px; }
+        .pay td { border: 1px solid #000; padding: 2px 4px; vertical-align: top; }
+        .pay .label { width: 18%; }
+        .pay .colon { width: 2%; text-align: center; }
+
+        .support { margin-top: 4px; }
+        .support > tbody > tr > td { border: 1px solid #000; padding: 3px 4px; vertical-align: top; }
+        .support .sub { width: 100%; }
+        .support .sub td { border: none; padding: 1px 0; }
+        .support .dotted { border-bottom: 1px dotted #000; padding: 1px 3px; }
+
+        .detail { margin-top: 3px; }
+        .detail th, .detail td { border: 1px solid #000; padding: 3px 4px; }
+        .detail th { background: #e5e5e5; text-align: center; font-size: 8px; }
+        .detail td { font-size: 8px; }
+        .detail .num { text-align: right; }
+        .detail .ctr { text-align: center; }
+        .detail tr.total td { font-weight: bold; background: #efefef; }
+
+        .ttd { margin-top: 8mm; page-break-inside: avoid; }
+        .ttd td { border: none; text-align: center; width: 25%; vertical-align: top; font-size: 8px; }
+        .ttd .garis { border-top: 1px solid #000; margin-top: 14mm; padding-top: 3px; }
+
         .page-break { page-break-before: always; }
-
-        .ttd { width: 100%; page-break-inside: avoid; margin-bottom: 0; }
-        .ttd td { border: none; text-align: center; width: 25%; vertical-align: top; }
-        .ttd .garis { border-top: 1px solid #000; padding-top: 4px; margin-top: 48px; }
-        .ttd-last-page { margin-top: 170mm; }
-        .ttd-single-page { margin-top: 12mm; }
+        .cont-head { margin-bottom: 4px; }
+        .cont-head td { border: none; vertical-align: middle; }
+        .cont-head .cont-title { font-size: 11px; font-weight: bold; text-transform: uppercase; }
+        .cont-head .cont-nomor { text-align: right; font-size: 8px; }
     </style>
 </head>
 <body>
-    {{-- Kop, informasi pembayaran, dan nota transfer hanya ditampilkan pada halaman pertama. --}}
-    <table class="kop">
-        <tr>
-            <td>
-                <h1>{{ $info['perusahaan'] ?? 'PT DIRGANTARA INDONESIA (PERSERO)' }}</h1>
-                <p class="sub">{{ $info['direktorat'] ?? '' }}</p>
-                <p class="sub">{{ $info['divisi'] ?? '' }}</p>
-            </td>
-            <td style="text-align: right;">
-                <h2>{{ $info['judul'] ?? 'BUKTI PEMBAYARAN GAJI' }}</h2>
-                <p class="sub" style="text-align: right; font-weight: bold;">{{ $info['no_bukti_media'] ?? '-' }}</p>
-            </td>
-        </tr>
-    </table>
+    @php
+        $logoPath = str_replace('\\', '/', public_path('images/logo-perusahaan.png'));
+    @endphp
 
-    <table class="info">
-        <tr>
-            <td style="width:20%">No. Bukti Media</td><td style="width:2%">:</td><td style="width:28%">{{ $info['no_bukti_media'] ?? '-' }} ({{ $info['prefix'] ?? 'KU0000' }})</td>
-            <td style="width:20%">Cara Pembayaran</td><td style="width:2%">:</td><td>{{ $info['cara'] ?? 'TRF' }}</td>
-        </tr>
-        <tr>
-            <td>Tanggal Pembayaran</td><td>:</td><td>{{ $info['tgl_bukti'] ?? '-' }}</td>
-            <td>Sumber Rekening</td><td>:</td><td>{{ $info['rek_bayar_no'] ?? '-' }} ({{ $info['rek_bayar_nama'] ?? '-' }})</td>
-        </tr>
-        <tr>
-            <td>Periode Gaji</td><td>:</td><td>{{ $info['tgl_proses'] ?? '-' }}</td>
-            <td>Bank / Rek. Tujuan</td><td>:</td><td>{{ $info['bank_tujuan'] ?? '-' }}</td>
-        </tr>
-        <tr>
-            <td>Uraian</td><td>:</td><td>{{ $info['uraian'] ?? '-' }}</td>
-            <td>No. Cek / Bilyet Giro</td><td>:</td><td>{{ $info['no_giro'] ?? '-' }}</td>
-        </tr>
-        <tr>
-            <td>Dicetak oleh</td><td>:</td><td colspan="4">{{ $info['printedBy'] ?? 'System' }} pada {{ $info['printedAt'] ?? '-' }}</td>
-        </tr>
-    </table>
-
-    <div class="box">
-        <p class="box-title">Form Nota Transfer</p>
-        <table class="info">
-            <tr>
-                <td style="width:20%">Jenis Transfer</td><td style="width:2%">:</td><td style="width:28%">{{ $info['jenis_transfer'] ?? '-' }}</td>
-                <td style="width:20%">Rekening A/n</td><td style="width:2%">:</td><td>{{ $info['rekening_an'] ?? '-' }}</td>
-            </tr>
-            <tr>
-                <td>Otorisator</td><td>:</td><td>{{ $info['otorisator'] ?? '-' }} ({{ $info['otorisator_jabatan'] ?? '-' }})</td>
-                <td>Nama Penerima</td><td>:</td><td>{{ $info['nama_penerima'] ?? '-' }}</td>
-            </tr>
-            <tr>
-                <td>Originator</td><td>:</td><td>{{ $info['originator'] ?? '-' }}</td>
-                <td>Alamat Penerima</td><td>:</td><td>{{ $info['alamat_penerima'] ?? '-' }}</td>
-            </tr>
-            <tr>
-                <td>Biaya Bank</td><td>:</td><td>{{ $info['biaya_bank'] ?? '-' }}</td>
-                <td>No. Rekening</td><td>:</td><td>{{ $info['no_rekening'] ?? '-' }}</td>
-            </tr>
-            <tr>
-                <td>Berita</td><td>:</td><td>{{ $info['berita'] ?? '-' }}</td>
-                <td>Bank Penerima</td><td>:</td><td>{{ $info['bank_penerima'] ?? '-' }}</td>
-            </tr>
-        </table>
-    </div>
-
-    {{-- Maksimal 10 baris rincian pada setiap halaman. --}}
     @foreach ($pages as $pageIndex => $pageRows)
+        @php $lastPage = $loop->last; @endphp
+
         @if ($pageIndex > 0)
             <div class="page-break"></div>
         @endif
 
-        <table class="detail-table">
+        @if ($pageIndex === 0)
+            <table class="kop">
+                <tr>
+                    <td class="logo">
+                        <img src="{{ $logoPath }}" alt="Logo PT DI">
+                    </td>
+                    <td class="judul">
+                        <h1>{{ $info['judul'] ?? 'BUKTI KAS/BANK PENGELUARAN' }}</h1>
+                        <div class="nomor">Nomor : {{ $info['nomor'] ?? '-' }}</div>
+                    </td>
+                    <td class="corporate" style="width: 15%;">Corporate</td>
+                </tr>
+            </table>
+
+            <div class="line"></div>
+
+            <table class="info">
+                <tr>
+                    <td style="width: 33%;" rowspan="2">
+                        <div class="label">Nomor Transaksi :</div>
+                        <div class="value">{{ $info['nomor_transaksi'] ?? '-' }}</div>
+                    </td>
+                    <td style="width: 33%;">
+                        <div class="label">Tanggal Transaksi :</div>
+                        <div class="value">{{ $info['tanggal_transaksi'] ?? '-' }}</div>
+                    </td>
+                    <td style="width: 34%;">
+                        <div class="label">Kode Organisasi :</div>
+                        <div class="value">{{ $info['kode_organisasi'] ?? '-' }}</div>
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <div class="label">Tanggal Pembayaran :</div>
+                        <div class="value">{{ $info['tanggal_pembayaran'] ?? '-' }}</div>
+                    </td>
+                    <td>
+                        <div class="label">Kode PON :</div>
+                        <div class="value">{{ $info['kode_pon'] ?? '-' }}</div>
+                    </td>
+                </tr>
+            </table>
+
+            <table class="pay">
+                <tr>
+                    <td class="label">Harap dibayarkan kepada</td>
+                    <td class="colon">:</td>
+                    <td>{{ $info['dibayarkan_kepada'] ?? '-' }}</td>
+                </tr>
+                <tr>
+                    <td class="label">Uang sejumlah</td>
+                    <td class="colon">:</td>
+                    <td>
+                        <strong>IDR</strong>
+                        <span style="float: right;">{{ number_format((float) ($info['uang_sejumlah'] ?? 0), 2, ',', '.') }}</span>
+                    </td>
+                </tr>
+                <tr>
+                    <td class="label">Terbilang</td>
+                    <td class="colon">:</td>
+                    <td><em># {{ $info['terbilang'] ?? '-' }} #</em></td>
+                </tr>
+                <tr>
+                    <td class="label">Untuk Keperluan</td>
+                    <td class="colon">:</td>
+                    <td style="text-transform: uppercase; font-weight: bold;">{{ $info['untuk_keperluan'] ?? '-' }}</td>
+                </tr>
+            </table>
+
+            <table class="support">
+                <tr>
+                    <td style="width: 50%;">
+                        <div style="font-weight: bold;">Bukti Pendukung :</div>
+
+                        @forelse (($info['bukti_pendukung'] ?? []) as $ref)
+                            <div style="padding-left: 6px;">{{ $ref }}</div>
+                        @empty
+                            <div style="padding-left: 6px;">-</div>
+                        @endforelse
+                    </td>
+                    <td style="width: 50%;">
+                        <div style="font-weight: bold;">Cara Pembayaran : {{ $info['cara_pembayaran'] ?? '-' }}</div>
+
+                        <table class="sub">
+                            <tr>
+                                <td style="width: 18%;">Cek/Giro No.</td>
+                                <td class="dotted">{{ $info['cek_giro'] ?? '-' }}</td>
+                                <td style="width: 18%;">dari Rek. No.</td>
+                                <td class="dotted">{{ $info['rek_sumber'] ?? '-' }}</td>
+                            </tr>
+                            <tr>
+                                <td></td>
+                                <td></td>
+                                <td>(IDR)</td>
+                                <td style="text-align: right;">Tanggal : {{ $info['tanggal_pembayaran'] ?? '-' }}</td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            </table>
+
+            <div style="margin-top: 4px; font-weight: bold;">Rincian Pembayaran :</div>
+        @else
+            <table class="cont-head">
+                <tr>
+                    <td class="logo" style="width: 40px;">
+                        <img src="{{ $logoPath }}" alt="Logo PT DI" style="width: 30px; height: 30px;">
+                    </td>
+                    <td class="cont-title">{{ $info['judul'] ?? 'BUKTI KAS/BANK PENGELUARAN' }} (lanjutan)</td>
+                    <td class="cont-nomor">
+                        {{ $info['nomor'] ?? '-' }} &mdash; Halaman {{ $pageIndex + 1 }} / {{ count($pages) }}
+                    </td>
+                </tr>
+            </table>
+        @endif
+
+        <table class="detail">
             <thead>
                 <tr>
-                    <th style="width:5%">No</th>
-                    <th style="width:12%">Unit Org</th>
-                    <th>Nama Unit Organisasi</th>
-                    <th style="width:10%">Via</th>
-                    <th style="width:16%">Besar Gaji (Rp)</th>
-                    <th style="width:16%">Potongan (Rp)</th>
-                    <th style="width:17%">Jumlah Dibayar (Rp)</th>
+                    <th style="width: 4%;">No.</th>
+                    <th style="width: 8%;">Unit Org.</th>
+                    <th style="width: 15%;">Nomor Ref./Item</th>
+                    <th style="width: 9%;">COA</th>
+                    <th style="width: 25%;">Uraian</th>
+                    <th style="width: 13%;">Nilai Transaksi</th>
+                    <th style="width: 6%;">Kurs</th>
+                    <th style="width: 14%;">Jumlah</th>
                 </tr>
             </thead>
             <tbody>
-                @forelse ($pageRows as $r)
+                @forelse ($pageRows as $row)
                     <tr>
-                        <td class="ctr">{{ $r['no'] }}</td>
-                        <td class="ctr">{{ $r['unit_org'] }}</td>
-                        <td>{{ $r['nama_unit'] }}</td>
-                        <td class="ctr">{{ $r['via'] }}</td>
-                        <td class="num">{{ number_format($r['besar_gaji'], 2, ',', '.') }}</td>
-                        <td class="num">{{ number_format($r['potongan'], 2, ',', '.') }}</td>
-                        <td class="num">{{ number_format($r['jumlah_dibayar'], 2, ',', '.') }}</td>
+                        <td class="ctr">{{ $row['no'] }}</td>
+                        <td class="ctr">{{ $row['unit_org'] }}</td>
+                        <td>{{ $row['nomor_ref'] }}</td>
+                        <td class="ctr">{{ $row['coa'] }}</td>
+                        <td>{{ $row['uraian'] }}</td>
+                        <td class="num">{{ number_format((float) $row['nilai_transaksi'], 2, ',', '.') }}</td>
+                        <td class="ctr">{{ $row['kurs'] }}</td>
+                        <td class="num">{{ number_format((float) $row['jumlah'], 2, ',', '.') }}</td>
                     </tr>
                 @empty
-                    <tr><td class="ctr" colspan="7">Tidak ada data rincian gaji.</td></tr>
-                @endforelse
-            </tbody>
-
-            {{-- Total hanya dicetak pada halaman terakhir. --}}
-            @if ($loop->last)
-                <tfoot>
-                    <tr class="total">
-                        <td class="ctr" colspan="4">TOTAL PEMBAYARAN GAJI</td>
-                        <td class="num">{{ number_format($total['besar_gaji'] ?? 0, 2, ',', '.') }}</td>
-                        <td class="num">{{ number_format($total['potongan'] ?? 0, 2, ',', '.') }}</td>
-                        <td class="num">{{ number_format($total['jumlah_dibayar'] ?? 0, 2, ',', '.') }}</td>
+                    <tr>
+                        <td class="ctr" colspan="8">Tidak ada data rincian pembayaran.</td>
                     </tr>
-                </tfoot>
-            @endif
+                @endforelse
+
+                @if ($lastPage)
+                    <tr class="total">
+                        <td class="ctr" colspan="5">TOTAL PEMBAYARAN GAJI</td>
+                        <td class="num">{{ number_format((float) ($total['jumlah_dibayar'] ?? 0), 2, ',', '.') }}</td>
+                        <td class="ctr">-</td>
+                        <td class="num">{{ number_format((float) ($total['jumlah_dibayar'] ?? 0), 2, ',', '.') }}</td>
+                    </tr>
+                @endif
+            </tbody>
         </table>
 
-        {{-- Tanda tangan hanya pada halaman terakhir. --}}
-        @if ($loop->last)
-            <table class="ttd {{ $pageIndex > 0 ? 'ttd-last-page' : 'ttd-single-page' }}">
+        @if ($lastPage)
+            <table class="ttd">
                 <tr>
                     <td>
                         Disiapkan Oleh

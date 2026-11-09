@@ -139,6 +139,18 @@ class TmempplRepository
             ->get();
     }
 
+    /** @return Collection<int, string> */
+    public function findDistinctTypes(): Collection
+    {
+    return Tmemppl::query()
+        ->select('c_type')
+        ->where('c_type', '<>', '')
+        ->distinct()
+        ->orderBy('c_type')
+        ->pluck('c_type')
+        ->map(fn ($type) => trim((string) $type))
+        ->values();
+    }
     /**
      * Query dasar baris TMEMPPL beserta nama karyawan dan nama unit.
      *

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\PembayaranGaji\GeneratePembayaranGajiPdfAction;
 use App\Filament\Pages\PembayaranGaji;
 use App\Models\TmCashout;
 use App\Models\TmCashoutItem;
@@ -121,7 +122,7 @@ it('keeps form nota transfer open when required data is missing', function () {
 });
 
 it('generates bukti cash-out pdf with transfer data', function () {
-    $action = app(\App\Actions\PembayaranGaji\GeneratePembayaranGajiPdfAction::class);
+    $action = app(GeneratePembayaranGajiPdfAction::class);
 
     $out = $action->handle(
         [
@@ -129,11 +130,16 @@ it('generates bukti cash-out pdf with transfer data', function () {
             'tgl_proses' => '2026-05-31',
             'no_bukti_media' => 'BB-2605-00001',
             'no_bukti_media_prefix' => 'KU0000',
+            'nomor_bukti' => 'INV-2026-001',
+            'c_org_id' => 'CO',
+            'pon_no' => 'GS',
+            'pon_seq' => '001',
+            'pon_sub' => '01',
             'bank_kode' => 'BCA',
             'uraian_pembayaran' => 'Pembayaran Gaji Test',
         ],
         [
-            ['unit_org' => '50H00', 'nama_unit' => 'UNIT TEST', 'via' => 'BCA', 'besar_gaji' => 50000000, 'potongan' => 2500000, 'jumlah_dibayar' => 47500000],
+            ['unit_org' => '50H00', 'nama_unit' => 'UNIT TEST', 'via' => 'BCA', 'besar_gaji' => 50000000, 'potongan' => 2500000, 'jumlah_dibayar' => 47500000, 'i_inv_gaji' => 'INV-2026-001', 'c_cost' => '510000'],
         ],
         [
             'jenis_transfer' => 'TRA',
@@ -149,8 +155,17 @@ it('generates bukti cash-out pdf with transfer data', function () {
         'TESTUSER'
     );
 
-    expect($out['pdf'])->not->toBeEmpty();
-    expect($out['filename'])->toContain('Bukti_Gaji_');
+    expect($out['pdf'])->not->toBeEmpty()
+        ->and($out['filename'])->toContain('Bukti_Gaji_')
+        ->and($out['info']['nomor'])->toBe('BB-2605-00001')
+        ->and($out['info']['nomor_transaksi'])->toBe('INV-2026-001')
+        ->and($out['info']['kode_organisasi'])->toBe('CO')
+        ->and($out['info']['kode_pon'])->toBe('GS.001.01')
+        ->and($out['info']['terbilang'])->toBe('Empat Puluh Tujuh Juta Lima Ratus Ribu Rupiah')
+        ->and($out['info']['bukti_pendukung'])->toBe(['INV-2026-001'])
+        ->and($out['rows'][0]['nomor_ref'])->toBe('INV-2026-001')
+        ->and($out['rows'][0]['coa'])->toBe('510000')
+        ->and($out['rows'][0]['kurs'])->toBe('IDR');
 });
 
 it('updates transaction details on update action', function () {
