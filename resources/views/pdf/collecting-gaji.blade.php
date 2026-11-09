@@ -22,17 +22,22 @@
     </style>
 </head>
 <body>
-    {{-- Bank tidak dipilih = semua bank ikut tercetak, satu lembar per bank.
-         Tiap lembar memakai judul lengkap sendiri dengan VIA <kode bank>. --}}
+    {{-- Bank/lokasi tidak dipilih = semua bank/lokasi ikut tercetak, satu
+         lembar per kelompok. Tiap lembar memakai judul lengkap sendiri dengan
+         VIA <kode bank> dan/atau (<kode lokasi>). --}}
     @php
         $grupBank = $grup_bank ?? [];
-        $multiBank = ! empty($grupBank);
+        $grouped = ! empty($grupBank);
         $judulHalaman = $judulLines ?? [$judul];
     @endphp
 
     @if (($jenis ?? 'rekap') !== 'rincian')
-        @if ($multiBank)
+        @if ($grouped)
             @foreach ($grupBank as $noUrutGrup => $grup)
+                @php
+                    $lokasiGrup = trim((string) ($grup['lokasi'] ?? ''));
+                    $labelGrup = $grup['bank'].($lokasiGrup !== '' ? ' ('.$lokasiGrup.')' : '');
+                @endphp
                 <div class="{{ $noUrutGrup === 0 ? '' : 'page-break' }}">
                     @foreach (($grup['judul_lines'] ?? $judulHalaman) as $baris)
                         <h2>{{ $baris }}</h2>
@@ -44,7 +49,7 @@
                         </thead>
                         <tbody>
                             <tr class="grp">
-                                <td colspan="6">BANK : {{ $grup['bank'] }}</td>
+                                <td colspan="6">BANK : {{ $labelGrup }}</td>
                             </tr>
                             @foreach ($grup['rows'] as $r)
                                 <tr>
@@ -57,7 +62,7 @@
                                 </tr>
                             @endforeach
                             <tr class="subtotal">
-                                <td class="ctr" colspan="3">SUBTOTAL {{ $grup['bank'] }}</td>
+                                <td class="ctr" colspan="3">SUBTOTAL {{ $labelGrup }}</td>
                                 <td class="num">{{ number_format($grup['total']['besar_gaji'], 0, ',', '.') }}</td>
                                 <td class="num">{{ number_format($grup['total']['potongan'], 0, ',', '.') }}</td>
                                 <td class="num">{{ number_format($grup['total']['jumlah_dibayar'], 0, ',', '.') }}</td>
@@ -106,8 +111,12 @@
             @include('pdf.partials.collecting-gaji-ttd')
         @endif
     @else
-        @if ($multiBank)
+        @if ($grouped)
             @foreach ($grupBank as $noUrutGrup => $grup)
+                @php
+                    $lokasiGrup = trim((string) ($grup['lokasi'] ?? ''));
+                    $labelGrup = $grup['bank'].($lokasiGrup !== '' ? ' ('.$lokasiGrup.')' : '');
+                @endphp
                 <div class="{{ $noUrutGrup === 0 ? '' : 'page-break' }}">
                     @foreach (($grup['judul_lines'] ?? $judulHalaman) as $baris)
                         <h2>{{ $baris }}</h2>
@@ -119,7 +128,7 @@
                         </thead>
                         <tbody>
                             <tr class="grp">
-                                <td colspan="9">BANK : {{ $grup['bank'] }}</td>
+                                <td colspan="9">BANK : {{ $labelGrup }}</td>
                             </tr>
                             @php
                                 $no = 1;
@@ -143,7 +152,7 @@
                                 @endforelse
                             @endforeach
                             <tr class="subtotal">
-                                <td class="ctr" colspan="6">SUBTOTAL {{ $grup['bank'] }}</td>
+                                <td class="ctr" colspan="6">SUBTOTAL {{ $labelGrup }}</td>
                                 <td class="num">{{ number_format($grup['total']['besar_gaji'], 0, ',', '.') }}</td>
                                 <td class="num">{{ number_format($grup['total']['potongan'], 0, ',', '.') }}</td>
                                 <td class="num">{{ number_format($grup['total']['jumlah_dibayar'], 0, ',', '.') }}</td>

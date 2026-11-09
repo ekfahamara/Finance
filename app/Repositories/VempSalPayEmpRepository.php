@@ -26,6 +26,7 @@ class VempSalPayEmpRepository
         ?string $bankKas = null,
         ?string $lokasi = null,
         ?string $nomorBukti = null,
+        ?string $cCost = null,
     ): Collection {
         $bank = filled($bankKas)
             ? $bankKas
@@ -84,6 +85,10 @@ class VempSalPayEmpRepository
                 'like',
                 $lok
             )
+            ->when(
+                filled($cCost),
+                fn ($query) => $query->where('a.c_cost', $cCost)
+            )
             ->groupBy(
                 'a.i_emp',
                 'b.n_emp',
@@ -130,6 +135,10 @@ class VempSalPayEmpRepository
                 'a.c_emp_payloc',
                 'like',
                 $lok
+            )
+            ->when(
+                filled($cCost),
+                fn ($query) => $query->where('a.c_cost', $cCost)
             )
             ->whereNotExists(
                 function ($query) {

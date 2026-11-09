@@ -154,9 +154,11 @@ class VempSalPayRepository
      * Show mewajibkan ketiganya; JOIN dibuat inner sesuai FD.
      *
      * $grupkanBank menambah a.c_bank_gaji ke SELECT sekaligus GROUP BY supaya
-     * nominal per bank tidak tercampur. Dipakai jalur print saja; layar tetap
-     * memakai GROUP BY FD apa adanya. Kolom baru disisipkan setelah kolom
-     * ke-4 karena ORDER BY 1, 2, 4 mengacu nomor urut select.
+     * nominal per bank tidak tercampur. $grupkanKode melakukan hal yang sama
+     * untuk a.c_cost agar rekap cetak bisa dipecah per kode. Dipakai jalur
+     * print saja; layar tetap memakai GROUP BY FD apa adanya. Kolom baru
+     * disisipkan setelah kolom ke-4 karena ORDER BY 1, 2, 4 mengacu nomor
+     * urut select.
      */
     public function findRekapCostCenter(
         string $tanggalProsesGaji,
@@ -164,6 +166,7 @@ class VempSalPayRepository
         ?string $bankGaji = null,
         ?string $lokasiBayar = null,
         bool $grupkanBank = false,
+        bool $grupkanKode = false,
     ): Collection {
         return VempSalPay::query()
             ->from('vempsalpay as a')
@@ -201,6 +204,12 @@ class VempSalPayRepository
                 $grupkanBank,
                 fn ($query) => $query->selectRaw(
                     'a.c_bank_gaji AS bank_gaji'
+                )
+            )
+            ->when(
+                $grupkanKode,
+                fn ($query) => $query->selectRaw(
+                    'a.c_cost AS c_cost'
                 )
             )
             ->selectRaw(
@@ -247,6 +256,10 @@ class VempSalPayRepository
             ->when(
                 $grupkanBank,
                 fn ($query) => $query->groupBy('a.c_bank_gaji')
+            )
+            ->when(
+                $grupkanKode,
+                fn ($query) => $query->groupBy('a.c_cost')
             )
             ->orderByRaw('1, 2, 4')
             ->get();
