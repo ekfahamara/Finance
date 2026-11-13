@@ -11,6 +11,7 @@ class DatabaseSeeder extends Seeder
         $this->call([
             UserSeeder::class,
             TrchartacctSeeder::class,
+            Tmpp10Seeder::class,
             VponSeeder::class,
             TmcontrSeeder::class,
             VororgSeeder::class,

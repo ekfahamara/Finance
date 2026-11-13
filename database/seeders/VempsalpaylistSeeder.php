@@ -27,7 +27,7 @@ class VempsalpaylistSeeder extends Seeder
                 continue;
             }
         // Hanya import data BCA.
-            if (strtoupper(trim($data[1])) !== 'BCA') {
+            if (! in_array(strtoupper(trim($data[1])), ['BCA', 'BNI', 'BRI', 'MANDIRI'])) {
                 continue;
             }
 

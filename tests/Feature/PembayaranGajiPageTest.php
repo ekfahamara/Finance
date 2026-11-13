@@ -102,6 +102,7 @@ it('shows cash-out voucher after form nota transfer is confirmed', function () {
         ->call('print')
         ->set('formNotaTransferData.operator_nik', '130008')
         ->set('formNotaTransferData.operator_nama', 'BAGIAN PEMBAYARAN GAJI (CASHOUT)')
+        ->set('formNotaTransferData.operator_jabatan', 'KASUBDIV')
         ->set('formNotaTransferData.originator_nik', '130009')
         ->set('formNotaTransferData.originator_nama', 'ORIGINATOR TEST')
         ->set('formNotaTransferData.nama_penerima', 'PENERIMA TEST')
@@ -109,7 +110,19 @@ it('shows cash-out voucher after form nota transfer is confirmed', function () {
         ->set('formNotaTransferData.nama_alamat_bank', 'BANK TEST JAKARTA')
         ->call('konfirmasiFormNotaTransfer')
         ->assertSet('showFormNotaTransferModal', false)
-        ->assertSet('showPrintModal', true);
+        ->assertSet('showPrintModal', true)
+        ->assertSee('KU0000 - BB-')
+        ->assertSee('AC000 - INV-2026-001')
+        ->assertSee('BAGIAN PEMBAYARAN GAJI (CASHOUT) (130008)')
+        ->assertSee('Cara Pembayaran : TRF')
+        ->assertSee('Cek/Giro No. - dari Rek. No. - (IDR)')
+        ->assertSee('Tanggal :')
+        ->assertSee('Unit Org. / Nomor Ref./Item')
+        ->assertSee('TERLAMPIR')
+        ->assertDontSee('Total Pembayaran Gaji')
+        ->assertSee('PENERIMA')
+        ->assertSee('KASIR')
+        ->assertSee('Bandung, '.now('Asia/Jakarta')->format('d-m-Y'));
 });
 
 it('keeps form nota transfer open when required data is missing', function () {
@@ -135,36 +148,51 @@ it('generates bukti cash-out pdf with transfer data', function () {
             'pon_no' => 'GS',
             'pon_seq' => '001',
             'pon_sub' => '01',
+            'pon_ket' => 'PROJECT TEST',
             'bank_kode' => 'BCA',
             'uraian_pembayaran' => 'Pembayaran Gaji Test',
+            'cara_pembayaran' => 'TRF',
+            'rek_bayar_no' => '0012399881',
+            'no_giro_cek' => 'BG-001',
         ],
         [
             ['unit_org' => '50H00', 'nama_unit' => 'UNIT TEST', 'via' => 'BCA', 'besar_gaji' => 50000000, 'potongan' => 2500000, 'jumlah_dibayar' => 47500000, 'i_inv_gaji' => 'INV-2026-001', 'c_cost' => '510000'],
+            ['unit_org' => '50H00', 'nama_unit' => 'UNIT TEST 2', 'via' => 'BCA', 'besar_gaji' => 10000000, 'potongan' => 0, 'jumlah_dibayar' => 10000000, 'i_inv_gaji' => 'INV-2026-002', 'c_cost' => '510001'],
         ],
         [
             'jenis_transfer' => 'TRA',
             'operator_nik' => '130008',
             'operator_nama' => 'OPERATOR TEST',
+            'operator_jabatan' => 'KASUBDIV',
             'originator_nik' => '130009',
             'originator_nama' => 'ORIGINATOR TEST',
             'nama_penerima' => 'PENERIMA TEST',
             'no_rekening' => '1234567890',
             'nama_alamat_bank' => 'BANK TEST',
         ],
-        47500000.0,
+        57500000.0,
         'TESTUSER'
     );
 
     expect($out['pdf'])->not->toBeEmpty()
         ->and($out['filename'])->toContain('Bukti_Gaji_')
-        ->and($out['info']['nomor'])->toBe('BB-2605-00001')
-        ->and($out['info']['nomor_transaksi'])->toBe('INV-2026-001')
-        ->and($out['info']['kode_organisasi'])->toBe('CO')
-        ->and($out['info']['kode_pon'])->toBe('GS.001.01')
-        ->and($out['info']['terbilang'])->toBe('Empat Puluh Tujuh Juta Lima Ratus Ribu Rupiah')
-        ->and($out['info']['bukti_pendukung'])->toBe(['INV-2026-001'])
-        ->and($out['rows'][0]['nomor_ref'])->toBe('INV-2026-001')
-        ->and($out['rows'][0]['coa'])->toBe('510000')
+        ->and($out['info']['nomor'])->toBe('KU0000 - BB-2605-00001')
+        ->and($out['info']['nomor_transaksi'])->toBe('AC000 - INV-2026-001')
+        ->and($out['info']['kode_organisasi'])->toBe('-')
+        ->and($out['info']['kode_pon'])->toBe('GS 001 01 PROJECT TEST')
+        ->and($out['info']['dibayarkan_kepada'])->toBe('OPERATOR TEST (130008)')
+        ->and($out['info']['rek_sumber'])->toBe('0012399881')
+        ->and($out['info']['tanggal_cetak'])->toBe(now('Asia/Jakarta')->format('d-m-Y'))
+        ->and($out['info']['uang_sejumlah'])->toBe(57500000.0)
+        ->and($out['info']['terbilang'])->toBe('Lima Puluh Tujuh Juta Lima Ratus Ribu Rupiah')
+        ->and($out['info']['bukti_pendukung'])->toBe(['INV-2026-001', 'INV-2026-002'])
+        ->and($out['rows'])->toHaveCount(1)
+        ->and($out['rows'][0]['unit_org'])->toBe('TERLAMPIR')
+        ->and($out['rows'][0]['nomor_ref'])->toBe('TERLAMPIR')
+        ->and($out['rows'][0]['coa'])->toBe('510000, 510001')
+        ->and($out['rows'][0]['uraian'])->toBe('Pembayaran Gaji Test')
+        ->and($out['rows'][0]['nilai_transaksi'])->toBe(57500000.0)
+        ->and($out['rows'][0]['jumlah'])->toBe(57500000.0)
         ->and($out['rows'][0]['kurs'])->toBe('IDR');
 });
 

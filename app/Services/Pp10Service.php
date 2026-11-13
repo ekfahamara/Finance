@@ -401,31 +401,31 @@ class Pp10Service
     protected function validateGridRow(array $row, int $no): void
     {
         if (blank($row['n_emp_pl'] ?? null)) {
-            throw new RuntimeException("Baris {$no}: nama penerima wajib diisi.");
+            throw new RuntimeException("Baris {$no}: Nama Penerima wajib diisi.");
         }
 
         if (blank($row['n_bank_pl'] ?? null)) {
-            throw new RuntimeException("Baris {$no}: bank wajib diisi.");
+            throw new RuntimeException("Baris {$no}: Bank wajib diisi.");
         }
 
         if (blank($row['i_acct_pl'] ?? null)) {
-            throw new RuntimeException("Baris {$no}: no. rekening wajib diisi.");
+            throw new RuntimeException("Baris {$no}: No. Rekening wajib diisi.");
         }
 
         if (! in_array($row['c_type'] ?? null, self::TYPES, true)) {
-            throw new RuntimeException("Baris {$no}: tipe harus GAJI, THR, atau TBP.");
+            throw new RuntimeException("Baris {$no}: Tipe harus GAJI, THR, atau TBP.");
         }
 
         if (! is_numeric($row['v_emp_prdpay'] ?? null) || (float) $row['v_emp_prdpay'] < 0) {
-            throw new RuntimeException("Baris {$no}: nilai harus angka ≥ 0.");
+            throw new RuntimeException("Baris {$no}: Nilai harus angka ≥ 0.");
         }
 
         if (blank($row['d_start'] ?? null) || blank($row['d_finish'] ?? null)) {
-            throw new RuntimeException("Baris {$no}: tanggal mulai dan tanggal akhir wajib diisi.");
+            throw new RuntimeException("Baris {$no}: Tanggal mulai dan tanggal akhir wajib diisi.");
         }
 
         if (strtotime((string) $row['d_finish']) < strtotime((string) $row['d_start'])) {
-            throw new RuntimeException("Baris {$no}: tanggal akhir tidak boleh sebelum tanggal mulai.");
+            throw new RuntimeException("Baris {$no}: Tanggal akhir tidak boleh sebelum tanggal mulai.");
         }
     }
 

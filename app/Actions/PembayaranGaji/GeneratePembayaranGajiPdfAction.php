@@ -8,6 +8,8 @@ use Illuminate\Support\Carbon;
 
 final class GeneratePembayaranGajiPdfAction
 {
+    public const KODE_ORGANISASI_TAMPIL = 'AC000';
+
     /**
      * @param  array<string, mixed>  $data
      * @param  array<int, array<string, mixed>>  $rincianGaji
@@ -28,12 +30,27 @@ final class GeneratePembayaranGajiPdfAction
         $bankKode = $data['bank_kode'] ?? '-';
 
         $carbon = Carbon::parse((string) $tglBukti);
+        $printedNow = now('Asia/Jakarta');
 
-        $rows = [];
-        $no = 1;
+        $nomorDokumen = trim((string) $noBuktiMedia) !== '' && $noBuktiMedia !== '-'
+            ? $prefix.' - '.$noBuktiMedia
+            : $prefix;
+
+        $nomorBukti = trim((string) ($data['nomor_bukti'] ?? ''));
+        $nomorTransaksi = $nomorBukti !== ''
+            ? self::KODE_ORGANISASI_TAMPIL.' - '.$nomorBukti
+            : self::KODE_ORGANISASI_TAMPIL;
+
+        $namaOtorisator = trim((string) ($formNotaTransfer['operator_nama'] ?? ''));
+        $nikOtorisator = trim((string) ($formNotaTransfer['operator_nik'] ?? ''));
+        $dibayarkanKepada = $namaOtorisator !== ''
+            ? $namaOtorisator.($nikOtorisator !== '' ? ' ('.$nikOtorisator.')' : '')
+            : ($nikOtorisator !== '' ? $nikOtorisator : '-');
+
         $totalBesar = 0.0;
         $totalPotongan = 0.0;
         $totalBayar = 0.0;
+        $coaCodes = [];
 
         foreach ($rincianGaji as $row) {
             $besar = (float) ($row['besar_gaji'] ?? 0);
@@ -44,34 +61,34 @@ final class GeneratePembayaranGajiPdfAction
             $totalPotongan += $potongan;
             $totalBayar += $bayar;
 
-            $rows[] = [
-                'no' => $no++,
-                'unit_org' => $row['unit_org'] ?? '-',
-                'nama_unit' => $row['nama_unit'] ?? '-',
-                'via' => $row['via'] ?? $bankKode,
-                'besar_gaji' => $besar,
-                'potongan' => $potongan,
-                'jumlah_dibayar' => $bayar,
-                'nomor_ref' => $row['i_inv_gaji'] ?? '-',
-                'coa' => $row['c_cost'] ?? '-',
-                'uraian' => $row['nama_unit'] ?? '-',
-                'nilai_transaksi' => $bayar,
-                'kurs' => 'IDR',
-                'jumlah' => $bayar,
-            ];
+            $coa = trim((string) ($row['c_cost'] ?? ''));
+            if ($coa !== '') {
+                $coaCodes[] = $coa;
+            }
         }
 
         if ($totalPembayaran <= 0) {
             $totalPembayaran = $totalBayar;
         }
 
-        // Pecah rincian menjadi maksimal 10 baris per halaman.
-        $pages = array_chunk($rows, 10);
+        $coaGabungan = collect($coaCodes)->unique()->implode(', ') ?: '-';
+        $uraianRincian = $data['uraian_pembayaran'] ?? 'Pembayaran Gaji Karyawan';
 
-        // Tetap tampilkan total dan tanda tangan jika tidak ada rincian.
-        if (empty($pages)) {
-            $pages = [[]];
-        }
+        $rows = [[
+            'no' => 1,
+            'unit_org' => 'TERLAMPIR',
+            'nama_unit' => 'TERLAMPIR',
+            'via' => $bankKode,
+            'besar_gaji' => $totalBesar,
+            'potongan' => $totalPotongan,
+            'jumlah_dibayar' => $totalBayar,
+            'nomor_ref' => 'TERLAMPIR',
+            'coa' => $coaGabungan,
+            'uraian' => $uraianRincian,
+            'nilai_transaksi' => $totalPembayaran,
+            'kurs' => 'IDR',
+            'jumlah' => $totalPembayaran,
+        ]];
 
         $jenisLabel = ($formNotaTransfer['jenis_transfer'] ?? 'TRA') === 'TRA'
             ? 'TRA (Kawat / Cable Transfer)'
@@ -85,10 +102,11 @@ final class GeneratePembayaranGajiPdfAction
             $data['pon_no'] ?? null,
             $data['pon_seq'] ?? null,
             $data['pon_sub'] ?? null,
+            $data['pon_ket'] ?? null,
         ])
             ->map(fn ($value) => trim((string) $value))
             ->filter()
-            ->implode('.');
+            ->implode(' ');
 
         $buktiPendukung = collect($rincianGaji)
             ->pluck('i_inv_gaji')
@@ -98,12 +116,7 @@ final class GeneratePembayaranGajiPdfAction
             ->values()
             ->all();
 
-        $rekSumber = collect([
-            trim((string) ($data['rek_bayar_no'] ?? '')),
-            trim((string) ($data['rek_bayar_nama'] ?? '')),
-        ])
-            ->filter()
-            ->implode(' - ');
+        $rekSumber = trim((string) ($data['rek_bayar_no'] ?? '')) ?: '-';
 
         $info = [
             'judul' => 'BUKTI KAS/BANK PENGELUARAN',
@@ -131,24 +144,27 @@ final class GeneratePembayaranGajiPdfAction
             'no_rekening' => $formNotaTransfer['no_rekening'] ?? '-',
             'bank_penerima' => $formNotaTransfer['nama_alamat_bank'] ?? '-',
             'otorisator' => trim(($formNotaTransfer['operator_nik'] ?? '').' - '.($formNotaTransfer['operator_nama'] ?? ''), ' -') ?: '-',
+            'otorisator_nama' => $namaOtorisator !== '' ? $namaOtorisator : '-',
             'otorisator_jabatan' => $formNotaTransfer['operator_jabatan'] ?? '-',
             'originator' => trim(($formNotaTransfer['originator_nik'] ?? '').' - '.($formNotaTransfer['originator_nama'] ?? ''), ' -') ?: '-',
-            'nomor' => $noBuktiMedia,
-            'nomor_transaksi' => $data['nomor_bukti'] ?? '-',
+            'originator_nama' => filled($formNotaTransfer['originator_nama'] ?? null) ? $formNotaTransfer['originator_nama'] : '-',
+            'nomor' => $nomorDokumen,
+            'nomor_transaksi' => $nomorTransaksi,
             'tanggal_transaksi' => $tanggalTransaksi,
-            'kode_organisasi' => $data['c_org_id'] ?? $prefix,
+            'kode_organisasi' => '-',
             'tanggal_pembayaran' => $carbon->format('d-m-Y'),
             'kode_pon' => $kodePon !== '' ? $kodePon : '-',
-            'dibayarkan_kepada' => $formNotaTransfer['nama_penerima'] ?? '-',
+            'dibayarkan_kepada' => $dibayarkanKepada,
             'uang_sejumlah' => $totalPembayaran,
             'terbilang' => Terbilang::rupiah($totalPembayaran),
             'untuk_keperluan' => $data['uraian_pembayaran'] ?? 'Pembayaran Gaji Karyawan',
             'bukti_pendukung' => $buktiPendukung,
             'cara_pembayaran' => $data['cara_pembayaran'] ?? 'TRF',
             'cek_giro' => filled($data['no_giro_cek'] ?? null) ? $data['no_giro_cek'] : '-',
-            'rek_sumber' => $rekSumber !== '' ? $rekSumber : '-',
+            'rek_sumber' => $rekSumber,
             'printedBy' => $printedBy,
-            'printedAt' => now('Asia/Jakarta')->format('d/m/Y H:i'),
+            'printedAt' => $printedNow->format('d/m/Y H:i'),
+            'tanggal_cetak' => $printedNow->format('d-m-Y'),
         ];
 
         $filename = sprintf(
@@ -167,7 +183,6 @@ final class GeneratePembayaranGajiPdfAction
         $pdfContent = Pdf::loadView('pdf.pembayaran-gaji', [
             'info' => $info,
             'rows' => $rows,
-            'pages' => $pages,
             'total' => $total,
         ])
             ->setPaper('a4', 'portrait')
