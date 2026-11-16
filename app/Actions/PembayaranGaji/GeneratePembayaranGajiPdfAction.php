@@ -66,9 +66,17 @@ final class GeneratePembayaranGajiPdfAction
             $pages = [[]];
         }
 
-        $jenisLabel = ($formNotaTransfer['jenis_transfer'] ?? 'TRA') === 'TRA'
-            ? 'TRA (Kawat / Cable Transfer)'
-            : 'TRB (Surat / Mail Transfer)';
+        $jenisTransfer = strtoupper(
+            trim($formNotaTransfer['jenis_transfer'] ?? 'TRA')
+        );
+
+        $jumlahTerbilang = trim(
+            terbilangIndonesia((int) round($totalPembayaran))
+        );
+
+        $jumlahTerbilang = $jumlahTerbilang !== ''
+            ? $jumlahTerbilang . ' Rupiah'
+            : 'Nol Rupiah';
 
         $info = [
             'judul' => 'BUKTI PEMBAYARAN GAJI',
@@ -76,6 +84,23 @@ final class GeneratePembayaranGajiPdfAction
             'direktorat' => 'DIREKTORAT KEUANGAN, MANAJEMEN RISIKO & SDM',
             'divisi' => 'DIVISI PERBENDAHARAAN / CASHOUT (KAS KELUAR)',
             'no_bukti_media' => $noBuktiMedia,
+            'prefix' => $prefix,
+
+            // Identitas Nota
+            'no_nota' => $noBuktiMedia,
+
+            // Kode Organisasi
+            'kode_organisasi' => $data['c_org_id'] ?? '-',
+
+            // Nomor PON
+            'pon_no' => trim(implode('-', array_filter([
+                $data['pon_no'] ?? '',
+                $data['pon_seq'] ?? '',
+                $data['pon_sub'] ?? '',
+            ], fn ($value) => $value !== ''))),
+
+            // Lampiran
+            'lampiran' => $data['lampiran'] ?? '-',
             'prefix' => $prefix,
             'tgl_bukti' => $carbon->translatedFormat('d F Y'),
             'tgl_proses' => $tglProses,
@@ -87,7 +112,7 @@ final class GeneratePembayaranGajiPdfAction
             'no_giro' => $data['no_giro_cek'] ?? '-',
             'pj_nama' => $data['pj_nama'] ?? 'Penanggung Jawab Gaji',
             'pj_kode' => $data['pj_kode'] ?? '130008',
-            'jenis_transfer' => $jenisLabel,
+            'jenis_transfer' => $jenisTransfer,
             'biaya_bank' => $formNotaTransfer['biaya_bank'] ?? 'BENEFICIARY',
             'berita' => $formNotaTransfer['berita_penerima'] ?? '-',
             'rekening_an' => $formNotaTransfer['rekening_an'] ?? '-',
@@ -95,9 +120,15 @@ final class GeneratePembayaranGajiPdfAction
             'alamat_penerima' => $formNotaTransfer['alamat_penerima'] ?? '-',
             'no_rekening' => $formNotaTransfer['no_rekening'] ?? '-',
             'bank_penerima' => $formNotaTransfer['nama_alamat_bank'] ?? '-',
+            'bank_koresponden' => $formNotaTransfer['bank_koresponden'] ?? '-',
             'otorisator' => trim(($formNotaTransfer['operator_nik'] ?? '').' - '.($formNotaTransfer['operator_nama'] ?? ''), ' -') ?: '-',
             'otorisator_jabatan' => $formNotaTransfer['operator_jabatan'] ?? '-',
             'originator' => trim(($formNotaTransfer['originator_nik'] ?? '').' - '.($formNotaTransfer['originator_nama'] ?? ''), ' -') ?: '-',
+            'operator_nama' => $formNotaTransfer['operator_nama'] ?? '-',
+            'operator_jabatan' => $formNotaTransfer['operator_jabatan'] ?? '-',
+            'originator_nama' => $formNotaTransfer['originator_nama'] ?? '-',
+            'originator_jabatan' => $formNotaTransfer['originator_jabatan'] ?? '-',
+            'jumlah_terbilang' => $jumlahTerbilang,
             'printedBy' => $printedBy,
             'printedAt' => now('Asia/Jakarta')->format('d/m/Y H:i'),
         ];
@@ -115,7 +146,15 @@ final class GeneratePembayaranGajiPdfAction
             'jumlah_dibayar' => $totalPembayaran,
         ];
 
-        $pdfContent = Pdf::loadView('pdf.pembayaran-gaji', [
+        $template = strtoupper(trim((string) ($data['cara_pembayaran'] ?? '')));
+
+        if ($template === 'TRF') {
+            $template = 'pdf.nota-transfer';
+        } else {
+            $template = 'pdf.pembayaran-gaji';
+        }
+
+        $pdfContent = Pdf::loadView($template, [
             'info' => $info,
             'rows' => $rows,
             'pages' => $pages,

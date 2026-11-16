@@ -96,7 +96,13 @@ class PembayaranGaji extends Page implements HasForms
     {
         $service = app(PembayaranGajiService::class);
         $today = now()->toDateString();
-        $previewSeq = $service->getPreviewNoBuktiMedia($today);
+        $caraPembayaran = 'TRF';
+
+        $previewSeq = $service->getPreviewNoBuktiMedia(
+            $today,
+            'CO',
+            $caraPembayaran
+        );
 
         $this->rincianGaji = [];
         $this->showPrintModal = false;
@@ -163,7 +169,29 @@ class PembayaranGaji extends Page implements HasForms
     {
         if (filled($value)) {
             $service = app(PembayaranGajiService::class);
-            $this->data['no_bukti_media'] = $service->getPreviewNoBuktiMedia($value);
+
+            $caraPembayaran = $this->data['cara_pembayaran'] ?? 'CHK';
+
+            $this->data['no_bukti_media'] = $service->getPreviewNoBuktiMedia(
+                $value,
+                $this->data['c_org_id'] ?? 'CO',
+                $caraPembayaran
+            );
+        }
+    }
+
+    public function updatedDataCaraPembayaran(?string $value): void
+    {
+        $tanggal = $this->data['tgl_bukti_media'] ?? null;
+
+        if (filled($tanggal)) {
+            $service = app(PembayaranGajiService::class);
+
+            $this->data['no_bukti_media'] = $service->getPreviewNoBuktiMedia(
+                $tanggal,
+                $this->data['c_org_id'] ?? 'CO',
+                $value ?? 'CHK'
+            );
         }
     }
 
@@ -424,7 +452,8 @@ class PembayaranGaji extends Page implements HasForms
 
                                 Select::make('cara_pembayaran')
                                     ->label('Cara Pembayaran')
-                                    ->options(fn () => Trpay::query()->pluck('e_pay', 'c_pay')->all()),
+                                    ->options(fn () => Trpay::query()->pluck('e_pay', 'c_pay')->all())
+                                    ->live(),
 
                                 Fieldset::make('Penanggung Jwb. Gaji')
                                     ->columns(6)
