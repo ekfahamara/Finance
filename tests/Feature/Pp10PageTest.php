@@ -5,12 +5,15 @@ use App\Models\Tmemppl;
 use App\Models\Tprrmempii;
 use App\Models\User;
 use App\Services\Pp10Service;
+use Database\Seeders\Tmpp10Seeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    $this->seed(Tmpp10Seeder::class);
+
     $this->user = User::factory()->create();
     $this->actingAs($this->user);
 
@@ -46,6 +49,13 @@ it('renders the pp10 page with grid and ok cancel close actions', function () {
         ->assertSee('Nama Penerima')
         ->assertSee('No. Rekening')
         ->assertSee('OK');
+});
+
+it('shows pp10 type options from the tmpp10 table', function () {
+    Livewire::test(Pp10::class)
+        ->assertSet('tipePp10Options', ['GAJI', 'KOPERASI', 'TBP', 'THR'])
+        ->assertSee('KOPERASI')
+        ->assertSee('TBP');
 });
 
 it('starts with one empty grid row', function () {

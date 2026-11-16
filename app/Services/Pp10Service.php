@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Tmemppl;
 use App\Models\Tprrmempii;
 use App\Repositories\TmempplRepository;
+use App\Repositories\Tmpp10Repository;
 use App\Repositories\TprrmempiiRepository;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -13,16 +14,36 @@ use RuntimeException;
 
 class Pp10Service
 {
-    public const TYPES = ['GAJI', 'THR', 'TBP', 'KOPERASI'];
+    /** @var array<int, string>|null */
+    protected ?array $tipeValidCache = null;
 
     public function __construct(
         protected TmempplRepository $tmempplRepo,
         protected TprrmempiiRepository $employees,
+        protected Tmpp10Repository $tipePp10,
     ) {}
 
     public function lookupEmployee(?string $nik): ?Tprrmempii
     {
         return $this->employees->findByNik($nik);
+    }
+
+    /**
+     * Tipe PP10 yang tersedia (dropdown dan validasi), dari tabel TMPP10.
+     *
+     * @return array<int, string>
+     */
+    public function getTipeOptions(): array
+    {
+        return $this->tipeValid();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function tipeValid(): array
+    {
+        return $this->tipeValidCache ??= $this->tipePp10->findDistinctTypes();
     }
 
     /**
@@ -412,8 +433,8 @@ class Pp10Service
             throw new RuntimeException("Baris {$no}: No. Rekening wajib diisi.");
         }
 
-        if (! in_array($row['c_type'] ?? null, self::TYPES, true)) {
-            throw new RuntimeException("Baris {$no}: Tipe harus GAJI, THR, atau TBP.");
+        if (! in_array($row['c_type'] ?? null, $this->tipeValid(), true)) {
+            throw new RuntimeException("Baris {$no}: Tipe PP10 tidak valid.");
         }
 
         if (! is_numeric($row['v_emp_prdpay'] ?? null) || (float) $row['v_emp_prdpay'] < 0) {

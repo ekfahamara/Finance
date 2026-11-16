@@ -4,11 +4,15 @@ use App\Models\Tmemppl;
 use App\Models\Tprrmempii;
 use App\Models\Trorg;
 use App\Services\Pp10Service;
+use Database\Seeders\Tmpp10Seeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
 beforeEach(function () {
+    $this->seed(Tmpp10Seeder::class);
+
     Trorg::query()->create(['c_org_cur' => 'CF0000', 'n_org' => 'Divisi Test']);
     Tprrmempii::query()->create(['i_emp' => 'EMP001', 'n_emp' => 'KARYAWAN TEST', 'c_org_cur' => 'CF0000']);
 });
@@ -22,6 +26,56 @@ it('finds an employee by nik case-insensitively', function () {
     expect($service->lookupEmployee(''))->toBeNull();
     expect($service->lookupEmployee(null))->toBeNull();
 });
+
+it('reads pp10 type options from the tmpp10 table', function () {
+    DB::table('tmpp10')->insert(['c_cost' => '50A', 'e_pp10' => 'GAJI']);
+
+    expect(app(Pp10Service::class)->getTipeOptions())
+        ->toBe(['GAJI', 'KOPERASI', 'TBP', 'THR']);
+});
+
+it('rejects a grid row whose type is not registered in tmpp10', function () {
+    app(Pp10Service::class)->createRows(['i_emp' => 'EMP001'], [[
+        'n_emp_pl' => 'PL TEST',
+        'n_bank_pl' => 'BCA',
+        'i_acct_pl' => '1234567890',
+        'c_type' => 'BONUS',
+        'v_emp_prdpay' => 1500000,
+        'd_start' => '2026-01-01',
+        'd_finish' => '2026-12-31',
+    ]]);
+})->throws(RuntimeException::class, 'Baris 1: Tipe PP10 tidak valid.');
+
+it('rejects a date update when the stored type is not registered in tmpp10', function () {
+    $service = app(Pp10Service::class);
+
+    $service->createRow([
+        'i_emp' => 'EMP001',
+        'n_emp_pl' => 'PL TEST',
+        'i_acct_pl' => '1234567890',
+        'n_bank_pl' => 'BCA',
+        'c_type' => 'GAJI',
+        'v_emp_prdpay' => 1500000,
+        'd_start' => '2026-01-01',
+        'd_finish' => '2026-12-31',
+    ]);
+
+    DB::table('tmemppl')->update(['c_type' => 'LEGACY']);
+
+    $service->applyChanges(['i_emp' => 'EMP001'], [], [], [[
+        'original' => [
+            'n_emp_pl' => 'PL TEST',
+            'n_bank_pl' => 'BCA',
+            'i_acct_pl' => '1234567890',
+            'c_type' => 'LEGACY',
+            'v_emp_prdpay' => 1500000,
+            'd_start' => '2026-01-01',
+            'd_finish' => '2026-12-31',
+        ],
+        'd_start' => '2026-02-01',
+        'd_finish' => '2026-12-31',
+    ]]);
+})->throws(RuntimeException::class, 'Baris 1: Tipe PP10 tidak valid.');
 
 it('stores a pp10 row with the employee unit snapshot', function () {
     $row = app(Pp10Service::class)->createRow([
@@ -119,7 +173,7 @@ it('rejects a grid row when recipient data is missing', function () {
         'd_start' => '2026-01-01',
         'd_finish' => '2026-12-31',
     ]]);
-})->throws(RuntimeException::class, 'Baris 1: nama penerima wajib diisi.');
+})->throws(RuntimeException::class, 'Baris 1: Nama Penerima wajib diisi.');
 
 it('numbers validation messages from the given row offset', function () {
     app(Pp10Service::class)->createRows(['i_emp' => 'EMP001'], [[
@@ -131,7 +185,7 @@ it('numbers validation messages from the given row offset', function () {
         'd_start' => '2026-12-31',
         'd_finish' => '2026-01-01',
     ]], 4);
-})->throws(RuntimeException::class, 'Baris 5: tanggal akhir tidak boleh sebelum tanggal mulai.');
+})->throws(RuntimeException::class, 'Baris 5: Tanggal akhir tidak boleh sebelum tanggal mulai.');
 
 it('applies deletions and insertions in one transaction', function () {
     $service = app(Pp10Service::class);

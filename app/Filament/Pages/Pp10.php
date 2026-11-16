@@ -53,6 +53,9 @@ class Pp10 extends Page implements HasForms
     /** @var array<int, string> Key snapshot baris tersimpan yang ditandai nonaktif. */
     public array $barisNonaktif = [];
 
+    /** @var array<int, string> Opsi tipe PP10 dari tabel TMPP10. */
+    public array $tipePp10Options = [];
+
     public function getTitle(): string
     {
         return 'PP10';
@@ -65,6 +68,8 @@ class Pp10 extends Page implements HasForms
             'n_emp' => '',
             'c_org_cur' => '',
         ]);
+
+        $this->tipePp10Options = app(Pp10Service::class)->getTipeOptions();
 
         $this->gridRows = [self::emptyGridRow()];
         $this->nikTerkunci = false;

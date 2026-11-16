@@ -82,7 +82,7 @@
                                 class="fi-input w-full border border-gray-300 dark:border-white/10 rounded-lg pl-3 pr-8 py-2 bg-white dark:bg-gray-900 disabled:opacity-60"
                             >
                                 <option value="">- Pilih -</option>
-                                @foreach (\App\Services\Pp10Service::TYPES as $type)
+                                @foreach ($tipePp10Options as $type)
                                     <option value="{{ $type }}">{{ $type }}</option>
                                 @endforeach
                             </select>
