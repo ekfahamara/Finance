@@ -24,15 +24,15 @@ test('resolveECost memakai kode c_cost bila master trchartacct tidak ada', funct
 
     $service = app(CollectingGajiService::class);
 
-    // vempsalpay 2025-03-21 / BRI / KP2 memakai c_cost 50A+50D yang tidak ada
-    // di master: diurutkan lalu digabung, fallback ke kodenya sendiri.
+    // vempsalpay 2025-03-21 / BRI / KP2 memakai c_cost 50A+50D yang
+    // dipetakan ke e_cost master: diurutkan lalu digabung.
     expect($service->resolveECost(
         tanggalProsesGaji: '2025-03-21',
         nomorBukti: '25/03/BG/00001',
         bankKas: 'BRI',
         lokasi: 'KP2',
         sudahAda: false,
-    ))->toBe('50A / 50D');
+    ))->toBe('BIAYA MAKAN / BIAYA OPERASIONAL');
 });
 
 test('resolveECost mengembalikan strip bila tanpa c_cost', function () {
@@ -70,7 +70,7 @@ test('resolveECost membaca c_cost dari tmempsalpay bila sudah collecting', funct
         bankKas: 'BRI',
         lokasi: 'KP2',
         sudahAda: true,
-    ))->toBe('50D');
+    ))->toBe('BIAYA OPERASIONAL');
 });
 
 test('cetak rekap memakai judul FD dan footer tiga kolom', function () {
@@ -104,8 +104,11 @@ test('cetak rekap memakai judul FD dan footer tiga kolom', function () {
         'DIREKTUR UTAMA',
     );
 
-    expect($out['judul'])->toStartWith('REKAPITULASI PEMBAYARAN 50A / 50D VIA BRI (KP2) BULAN MARET TAHUN 2025')
-        ->and($out['judulLines'])->toHaveCount(4)
+    expect($out['judul'])->toStartWith('REKAPITULASI PEMBAYARAN BIAYA MAKAN / BIAYA OPERASIONAL VIA BRI (KP2) BULAN MARET TAHUN 2025')
+        ->and($out['judulLines'])->toBe([
+            'REKAPITULASI PEMBAYARAN BIAYA MAKAN / BIAYA OPERASIONAL VIA BRI (KP2)',
+            'BULAN MARET TAHUN 2025',
+        ])
         ->and(array_keys($out['info']))->toBe(['bankNama', 'disiapkan', 'diverifikasi', 'disetujui'])
         ->and($out['info']['disiapkan'])->toContain('EKY SANDRA Y')
         ->and($out['info']['diverifikasi'])->toBe('140300 - LUKMAN FAUJI')
@@ -239,8 +242,8 @@ test('bank tidak dipilih membuat rekap PDF dikelompokkan per kode dan bank', fun
         'jenis' => 'rekap',
     ])->render();
 
-    expect($html)->toContain('REKAPITULASI PEMBAYARAN 50A')
-        ->and($html)->toContain('REKAPITULASI PEMBAYARAN 50D')
+    expect($html)->toContain('REKAPITULASI PEMBAYARAN BIAYA MAKAN')
+        ->and($html)->toContain('REKAPITULASI PEMBAYARAN BIAYA OPERASIONAL')
         ->and($html)->toContain('VIA BBD')
         ->and($html)->toContain('VIA BNI')
         ->and($html)->toContain('VIA BRI')
@@ -299,8 +302,8 @@ test('bank tidak dipilih membuat rincian PDF dikelompokkan per kode dan bank', f
         'jenis' => 'rincian',
     ])->render();
 
-    expect($html)->toContain('REKAPITULASI PEMBAYARAN 50A')
-        ->and($html)->toContain('REKAPITULASI PEMBAYARAN 50D')
+    expect($html)->toContain('REKAPITULASI PEMBAYARAN BIAYA MAKAN')
+        ->and($html)->toContain('REKAPITULASI PEMBAYARAN BIAYA OPERASIONAL')
         ->and($html)->toContain('VIA BBD')
         ->and($html)->toContain('VIA BNI')
         ->and($html)->toContain('VIA BRI')
@@ -345,16 +348,26 @@ test('judul dokumen multi bank memakai VIA SEMUA BANK tanpa daftar bank', functi
     );
 
     // Judul dokumen tidak lagi menyebut daftar bank.
-    expect($out['judulLines'][1])->toBe('VIA SEMUA BANK')
+    expect($out['judulLines'][0])->toContain('VIA SEMUA BANK')
+        ->and($out['judulLines'][1])->toBe('BULAN MARET TAHUN 2025')
         ->and($out['info']['bankNama'])->toBe('SEMUA BANK')
         ->and($out['judul'])->toContain('VIA SEMUA BANK')
         ->and($out['judul'])->not->toContain('BANK MANDIRI')
         ->and($out['judul'])->not->toContain('BANK NEGARA INDONESIA')
         ->and($out['judul'])->not->toContain('BANK RAKYAT INDONESIA');
 
-    // Tiap lembar memakai judul sendiri sesuai kode + banknya.
-    expect(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[1])->all())
-        ->toBe(['VIA BBD', 'VIA BNI', 'VIA BRI', 'VIA BBD', 'VIA BNI', 'VIA BRI']);
+    // Tiap lembar memakai judul sendiri sesuai kode + bank + lokasi.
+    expect(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[0])->all())
+        ->toBe([
+            'REKAPITULASI PEMBAYARAN BIAYA MAKAN VIA BBD (KP2)',
+            'REKAPITULASI PEMBAYARAN BIAYA MAKAN VIA BNI (KP2)',
+            'REKAPITULASI PEMBAYARAN BIAYA MAKAN VIA BRI (KP2)',
+            'REKAPITULASI PEMBAYARAN BIAYA OPERASIONAL VIA BBD (KP2)',
+            'REKAPITULASI PEMBAYARAN BIAYA OPERASIONAL VIA BNI (KP2)',
+            'REKAPITULASI PEMBAYARAN BIAYA OPERASIONAL VIA BRI (KP2)',
+        ])
+        ->and(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[1])->unique()->values()->all())
+        ->toBe(['BULAN MARET TAHUN 2025']);
 });
 
 test('bank dan lokasi dipilih tetap dipecah per kode', function () {
@@ -399,11 +412,12 @@ test('bank dan lokasi dipilih tetap dipecah per kode', function () {
         ->toBe(['50A', '50D'])
         ->and($out)->not->toHaveKey('grand_total')
         ->and(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[0])->all())
-        ->toBe(['REKAPITULASI PEMBAYARAN 50A', 'REKAPITULASI PEMBAYARAN 50D'])
-        ->and(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[1])->all())
-        ->toBe(['VIA BRI', 'VIA BRI'])
-        ->and(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[2])->all())
-        ->toBe(['(KP2)', '(KP2)']);
+        ->toBe([
+            'REKAPITULASI PEMBAYARAN BIAYA MAKAN VIA BRI (KP2)',
+            'REKAPITULASI PEMBAYARAN BIAYA OPERASIONAL VIA BRI (KP2)',
+        ])
+        ->and(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[1])->unique()->values()->all())
+        ->toBe(['BULAN MARET TAHUN 2025']);
 });
 
 test('bank dipilih tanpa lokasi tetap membuat grup rekap per lokasi', function () {
@@ -455,10 +469,12 @@ test('bank dipilih tanpa lokasi tetap membuat grup rekap per lokasi', function (
         'DIREKTUR UTAMA',
     );
 
-    expect(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[1])->all())
-        ->toBe(['VIA BNI', 'VIA BNI'])
-        ->and(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[2])->all())
-        ->toBe(['(KP1)', '(KP2)']);
+    expect(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[0])->all())
+        ->toHaveCount(2)
+        ->and($out['grup_bank'][0]['judul_lines'][0])->toContain('VIA BNI (KP1)')
+        ->and($out['grup_bank'][1]['judul_lines'][0])->toContain('VIA BNI (KP2)')
+        ->and(collect($out['grup_bank'])->pluck('judul_lines')->map(fn ($lines) => $lines[1])->unique()->values()->all())
+        ->toBe(['BULAN MARET TAHUN 2025']);
 });
 
 test('grup bank memakai baris yang sudah dipecah per bank dari repository', function () {

@@ -74,6 +74,16 @@ class VempSalPayRepository
             ->all();
     }
 
+    public function countByPeriodeAndCost(
+        string $tanggalProsesGaji,
+        string $coa,
+    ): int {
+        return VempSalPay::query()
+            ->whereDate('d_proc_gaji', $tanggalProsesGaji)
+            ->where('c_cost', $coa)
+            ->count();
+    }
+
     /**
      * Popup Daftar Bukti Gaji (FD No. 4,5,6).
      *

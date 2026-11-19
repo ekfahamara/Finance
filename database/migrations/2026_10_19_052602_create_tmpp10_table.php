@@ -6,25 +6,14 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('tmpp10', function (Blueprint $table) {
-            $table->char('c_type', 10)->nullable() ;
-
-            $table->foreign('c_type')
-                ->references('c_type')
-                ->on('tmemppl')
-                ->cascadeOnUpdate()
-                ->nullOnDelete();
+            $table->char('c_cost', 3);
+            $table->char('e_pp10', 10);
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('tmpp10');
