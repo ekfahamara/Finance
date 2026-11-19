@@ -64,9 +64,20 @@ class PembayaranGajiService
     /**
      * Mendapatkan nomor sequence berikutnya dari TRPAYMENTSEQ untuk preview No Bukti Media.
      */
-    public function getPreviewNoBuktiMedia(string $dInvPayrecpt, string $orgId = 'CO'): string
-    {
-        return $this->trpaymentseqRepo->getNextSequence($dInvPayrecpt, $orgId);
+    public function getPreviewNoBuktiMedia(
+        string $dInvPayrecpt,
+        string $orgId = 'CO',
+        string $caraPembayaran = 'CHK'
+    ): string {
+        $prefix = strtoupper(trim($caraPembayaran)) === 'TRF'
+            ? 'TR'
+            : 'BB';
+
+        return $this->trpaymentseqRepo->getNextSequence(
+            $dInvPayrecpt,
+            $orgId,
+            $prefix
+        );
     }
 
     /**
@@ -243,8 +254,12 @@ public function createPembayaranGaji(
         $orgPayrecpt = $data['no_bukti_media_prefix'];
 
         // 3. Generate nomor bukti melalui TRPAYMENTSEQ.
+        $prefix = strtoupper(trim($data['cara_pembayaran'] ?? '')) === 'TRF'
+            ? 'TR'
+            : 'BB';
+
         $noBuktiMedia = $this->trpaymentseqRepo
-            ->generateNextNoBukti($tglBukti, $orgId);
+            ->generateNextNoBukti($tglBukti, $orgId, $prefix);
 
         // 4. Insert header TMCASHOUT.
         $header = $this->cashoutRepo->create([

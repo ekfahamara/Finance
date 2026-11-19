@@ -9,20 +9,23 @@ class TrpaymentseqRepository
     /**
      * Mendapatkan nomor sequence berikutnya untuk preview.
      * Sequence berkelanjutan lintas periode bulanan.
+     * Sequence dipisahkan berdasarkan prefix TR dan BB.
      */
     public function getNextSequence(
         string $dInvPayrecpt,
-        string $orgId = 'CO'
+        string $orgId = 'CO',
+        string $prefix = 'BB'
     ): string {
         $yymm = date('ym', strtotime($dInvPayrecpt));
 
         $lastSequence = Trpaymentseq::query()
             ->where('c_org_id', $orgId)
+            ->where('c_genseq', 'like', $prefix . '-%')
             ->max('i_genseq');
 
         $nextVal = ((int) $lastSequence) + 1;
 
-        return sprintf('BB-%s-%05d', $yymm, $nextVal);
+        return sprintf('%s-%s-%05d', $prefix, $yymm, $nextVal);
     }
 
     /**
@@ -31,33 +34,44 @@ class TrpaymentseqRepository
      *
      * Harus dipanggil di dalam DB transaction.
      */
+    
     public function generateNextNoBukti(
         string $dInvPayrecpt,
-        string $orgId = 'CO'
+        string $orgId = 'CO',
+        string $prefix = 'BB'
     ): string {
         $yymm = date('ym', strtotime($dInvPayrecpt));
-        $cGenSeq = 'BB-' . date('Ym', strtotime($dInvPayrecpt));
 
-        // Lock seluruh sequence organisasi agar proses
-        // generate tidak mengambil nomor yang sama.
-        $sequenceRows = Trpaymentseq::query()
+        $cGenSeq = $prefix . '-' . date(
+            'Ym',
+            strtotime($dInvPayrecpt)
+        );
+
+        // Kunci seluruh sequence untuk organisasi ini.
+        // Pastikan pemanggilan berada di dalam DB transaction.
+        Trpaymentseq::query()
             ->where('c_org_id', $orgId)
             ->orderBy('c_genseq')
             ->lockForUpdate()
             ->get();
 
-        // Ambil sequence terbesar dari seluruh periode.
+        // Ambil sequence berdasarkan prefix.
+        $sequenceRows = Trpaymentseq::query()
+            ->where('c_org_id', $orgId)
+            ->where('c_genseq', 'like', $prefix . '-%')
+            ->orderBy('c_genseq')
+            ->get();
+
+        // Sequence berlanjut lintas bulan.
         $lastSequence = (int) $sequenceRows->max('i_genseq');
         $nextVal = $lastSequence + 1;
 
-        // Periksa apakah periode bulan ini sudah tersedia.
         $currentMonth = $sequenceRows->firstWhere(
             'c_genseq',
             $cGenSeq
         );
 
         if ($currentMonth) {
-            // Periode sudah ada: update, bukan insert.
             Trpaymentseq::query()
                 ->where('c_org_id', $orgId)
                 ->where('c_genseq', $cGenSeq)
@@ -65,7 +79,6 @@ class TrpaymentseqRepository
                     'i_genseq' => $nextVal,
                 ]);
         } else {
-            // Periode belum ada: buat record baru.
             Trpaymentseq::query()->create([
                 'c_org_id' => $orgId,
                 'c_genseq' => $cGenSeq,
@@ -73,6 +86,11 @@ class TrpaymentseqRepository
             ]);
         }
 
-        return sprintf('BB-%s-%05d', $yymm, $nextVal);
+        return sprintf(
+            '%s-%s-%05d',
+            $prefix,
+            $yymm,
+            $nextVal
+        );
     }
 }
