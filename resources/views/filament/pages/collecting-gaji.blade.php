@@ -1,7 +1,7 @@
 <x-filament-panels::page>
     <div class="rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
         <div class="p-6">
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
                 {{-- 1. Tanggal Proses Gaji --}}
                 <div>
                     <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -66,7 +66,27 @@
                     </div>
                 </div>
 
-                {{-- 2. No. Bukti Gaji (searchable, realtime) --}}
+                {{-- 2. COA --}}
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300" for="coaSelect">
+                        COA
+                    </label>
+
+                    <x-filament::input.wrapper>
+                        <x-filament::input.select id="coaSelect" wire:model.live="coa" class="h-10"
+                            :disabled="blank($tanggalProsesGaji)">
+                            <option value="">-- Pilih COA --</option>
+
+                            @foreach ($coaOptions as $value => $label)
+                                <option value="{{ $value }}" @selected($coa === $value)>
+                                    {{ $label }}
+                                </option>
+                            @endforeach
+                        </x-filament::input.select>
+                    </x-filament::input.wrapper>
+                </div>
+
+                {{-- 3. No. Bukti Gaji (searchable, realtime) --}}
                 <div>
                     <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300"
                         for="noBuktiGajiInput">
@@ -86,7 +106,7 @@
                     </datalist>
                 </div>
 
-                {{-- 3. Bank/Kas --}}
+                {{-- 4. Bank/Kas --}}
                 <div>
                     <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
                         Bank / Kas
@@ -105,7 +125,7 @@
                     </x-filament::input.wrapper>
                 </div>
 
-                {{-- 4. Lokasi --}}
+                {{-- 5. Lokasi --}}
                 <div>
                     <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
                         Lokasi
@@ -124,7 +144,7 @@
                     </x-filament::input.wrapper>
                 </div>
 
-                {{-- 5. Tombol Pilih No. Bukti (modal) --}}
+                {{-- 6. Tombol Pilih No. Bukti (modal) --}}
                 <div>
                     <label class="mb-1 block text-sm font-medium text-transparent select-none">
                         Aksi
@@ -421,6 +441,66 @@
         </x-slot>
 
         @include('filament.modals.collecting-gaji.data-potongan-karyawan')
+    </x-filament::modal>
+
+    {{-- Modal: Konfirmasi Ya/Tidak saat memilih COA --}}
+    <x-filament::modal id="konfirmasi-coa" width="md" icon="heroicon-o-exclamation-triangle" icon-color="warning">
+        <x-slot name="heading">
+            Konfirmasi Update COA
+        </x-slot>
+
+        <x-slot name="description">
+            Pilih <strong>Ya</strong> untuk melanjutkan atau <strong>Tidak</strong> untuk membatalkan.
+        </x-slot>
+
+        <p class="text-sm text-gray-600 dark:text-gray-400">
+            COA terpilih: <strong>{{ $coa ?? '-' }}</strong>
+        </p>
+
+        <x-slot name="footer">
+            <div class="flex justify-end gap-2">
+                <x-filament::button color="gray" wire:click="batalKonfirmasiCoa">
+                    Tidak
+                </x-filament::button>
+
+                <x-filament::button color="warning" wire:click="konfirmasiPilihCoa">
+                    Ya
+                </x-filament::button>
+            </div>
+        </x-slot>
+    </x-filament::modal>
+
+    {{-- Modal: Konfirmasi proses update THEMPSALREF --}}
+    <x-filament::modal id="proses-coa" width="md" icon="heroicon-o-arrow-path" icon-color="primary">
+        <x-slot name="heading">
+            Proses Data COA
+        </x-slot>
+
+        <div class="space-y-3 text-sm text-gray-600 dark:text-gray-400">
+            <p>
+                Data VEMPSALPAY belum tersedia untuk COA <strong>{{ $coa ?? '-' }}</strong>
+                pada tanggal <strong>{{ $tanggalProsesGaji ?? '-' }}</strong>.
+                Apakah Anda yakin ingin memproses data ini?
+            </p>
+
+            <p>
+                <strong>Tidak:</strong> proses dibatalkan.<br>
+                <strong>Proses:</strong> update THEMPSALREF (c_cost, c_org_loan, v_emp_netgaji).
+            </p>
+        </div>
+
+        <x-slot name="footer">
+            <div class="flex justify-end gap-2">
+                <x-filament::button color="gray" wire:click="batalProsesCoa">
+                    Tidak
+                </x-filament::button>
+
+                <x-filament::button color="primary" wire:click="prosesCoa" wire:loading.attr="disabled"
+                    wire:target="prosesCoa">
+                    Proses
+                </x-filament::button>
+            </div>
+        </x-slot>
     </x-filament::modal>
 
     @once

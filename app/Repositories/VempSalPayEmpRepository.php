@@ -162,4 +162,21 @@ class VempSalPayEmpRepository
             ->orderBy('nik')
             ->get();
     }
+
+    public function findNetGajiByPeriodeAndCost(
+        string $tanggalProsesGaji,
+        string $coa,
+    ): Collection {
+        return VempSalPayEmp::query()
+            ->select('i_emp')
+            ->selectRaw('MAX(c_org_cur) AS c_org_cur')
+            ->selectRaw(
+                'SUM(v_emp_tunjgaji) - SUM(v_emp_potgaji) AS v_emp_netgaji'
+            )
+            ->whereDate('d_proc_gaji', $tanggalProsesGaji)
+            ->where('c_cost', $coa)
+            ->groupBy('i_emp')
+            ->orderBy('i_emp')
+            ->get();
+    }
 }

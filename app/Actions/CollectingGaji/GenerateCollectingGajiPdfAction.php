@@ -20,7 +20,7 @@ final class GenerateCollectingGajiPdfAction
     ) {}
 
     /**
-     * Cetak Rekapitulasi FD:
+     * Cetak Rekapitulasi FD (judul dua baris):
      * REKAPITULASI PEMBAYARAN <e_cost> VIA <bank> (<lokasi>)
      * BULAN <MM> TAHUN <YYYY>
      *
@@ -114,9 +114,7 @@ final class GenerateCollectingGajiPdfAction
         $lokasiJudul = $lokasiJudul !== '' ? $lokasiJudul : '-';
 
         $judulLines = [
-            'REKAPITULASI PEMBAYARAN '.$eCost,
-            'VIA '.$bankNama,
-            '('.$lokasiJudul.')',
+            'REKAPITULASI PEMBAYARAN '.$eCost.' VIA '.$bankNama.' ('.$lokasiJudul.')',
             'BULAN '.strtoupper($this->service->bulanIndonesia((int) $carbon->format('n'))).' TAHUN '.$carbon->format('Y'),
         ];
 
@@ -130,18 +128,12 @@ final class GenerateCollectingGajiPdfAction
             foreach ($grupBank as &$grup) {
                 $lines = $judulLines;
 
-                if ($grup['kode_raw'] !== '') {
-                    $lines[0] = 'REKAPITULASI PEMBAYARAN '.$grup['kode'];
-                }
+                $kodeGrup = $grup['kode_raw'] !== '' ? $grup['kode'] : $eCost;
+                $bankGrup = $perBank ? $grup['bank'] : $bankNama;
+                $lokasiGrup = $perLokasi ? trim((string) $grup['lokasi']) : $lokasiJudul;
+                $lokasiGrup = $lokasiGrup !== '' ? $lokasiGrup : '-';
 
-                if ($perBank) {
-                    $lines[1] = 'VIA '.$grup['bank'];
-                }
-
-                if ($perLokasi) {
-                    $lokasiGrup = trim($grup['lokasi']);
-                    $lines[2] = '('.(($lokasiGrup !== '') ? $lokasiGrup : '-').')';
-                }
+                $lines[0] = 'REKAPITULASI PEMBAYARAN '.$kodeGrup.' VIA '.$bankGrup.' ('.$lokasiGrup.')';
 
                 $grup['judul_lines'] = $lines;
                 $grup['judul'] = implode(' ', $lines)

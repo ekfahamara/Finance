@@ -2,6 +2,7 @@
 
 use App\Models\TmbdgtPlafond;
 use App\Models\Tmcontr;
+use App\Models\Tmpp10;
 use App\Models\Tprrmempii;
 use App\Models\Trbank;
 use App\Models\Trchartacct;
@@ -30,7 +31,8 @@ test('database seeders run successfully', function () {
         ->and(Vempsalpaylist::query()->count())->toBeGreaterThan(0)
         ->and(VempSalPay::query()->count())->toBeGreaterThan(0)
         ->and(VempSalPayEmp::query()->count())->toBeGreaterThan(0)
-        ->and(Tprrmempii::query()->count())->toBeGreaterThan(0);
+        ->and(Tprrmempii::query()->count())->toBeGreaterThan(0)
+        ->and(Tmpp10::query()->count())->toBe(4);
 });
 
 test('seeder tables do not have an id column', function () {

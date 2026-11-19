@@ -15,6 +15,7 @@ use App\Repositories\VempSalPayEmpRepository;
 use App\Repositories\VempSalPayRepository;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 final class CollectingGajiService
 {
@@ -101,6 +102,22 @@ final class CollectingGajiService
                 )
                 ->all(),
         ];
+    }
+
+    /** @return array<string, string> */
+    public function getCoaOptions(): array
+    {
+        return $this->trchartacctRepo->distinctCostOptions();
+    }
+
+    public function countVempSalPayForCoa(
+        string $tanggalProsesGaji,
+        string $coa,
+    ): int {
+        return $this->repo->countByPeriodeAndCost(
+            tanggalProsesGaji: $tanggalProsesGaji,
+            coa: $coa,
+        );
     }
 
     /**
@@ -479,6 +496,49 @@ final class CollectingGajiService
                 orgCur: $orgCur,
                 orgGaji: $orgGaji,
             );
+    }
+
+    public function updateCoaThempSalRef(
+        string $tanggalProsesGaji,
+        string $coa,
+    ): int {
+        return DB::transaction(function () use ($tanggalProsesGaji, $coa): int {
+            /*
+             * Cek ulang di dalam transaksi: mencegah proses ganda bila
+             * VEMPSALPAY sudah terisi sejak konfirmasi dibuka.
+             */
+            if ($this->countVempSalPayForCoa($tanggalProsesGaji, $coa) > 0) {
+                throw new \RuntimeException(
+                    'Data VEMPSALPAY untuk COA ini sudah tersedia. Proses dibatalkan.'
+                );
+            }
+
+            $rows = $this->vempSalPayEmpRepo
+                ->findNetGajiByPeriodeAndCost(
+                    tanggalProsesGaji: $tanggalProsesGaji,
+                    coa: $coa,
+                );
+
+            if ($rows->isEmpty()) {
+                throw new \RuntimeException(
+                    'Tidak ada data VEMPSALPAYEMP untuk tanggal dan COA ini sehingga THEMPSALREF tidak di-update.'
+                );
+            }
+
+            $jumlahBaris = 0;
+
+            foreach ($rows as $row) {
+                $jumlahBaris += $this->thempSalRefRepo->updateCoaPerEmployee(
+                    periodeGaji: $tanggalProsesGaji,
+                    coa: $coa,
+                    iEmp: trim((string) $row->i_emp),
+                    orgLoan: trim((string) $row->c_org_cur),
+                    netGaji: (float) $row->v_emp_netgaji,
+                );
+            }
+
+            return $jumlahBaris;
+        });
     }
 
     /**

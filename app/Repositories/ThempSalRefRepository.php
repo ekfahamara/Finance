@@ -40,4 +40,21 @@ class ThempSalRefRepository
             ]
         );
     }
+
+    public function updateCoaPerEmployee(
+        string $periodeGaji,
+        string $coa,
+        string $iEmp,
+        string $orgLoan,
+        float $netGaji,
+    ): int {
+        return DB::table('thempsalref')
+            ->where('d_proc_gaji', $periodeGaji)
+            ->where('i_emp', $iEmp)
+            ->update([
+                'c_cost' => $coa,
+                'c_org_loan' => $orgLoan,
+                'v_emp_netgaji' => $netGaji,
+            ]);
+    }
 }

@@ -36,6 +36,10 @@ class CollectingGaji extends Page
 
     private const MODAL_POTONGAN = 'data-potongan-karyawan';
 
+    private const MODAL_KONFIRMASI_COA = 'konfirmasi-coa';
+
+    private const MODAL_PROSES_COA = 'proses-coa';
+
     private const EVENT_FORM_RESET = 'form-direset';
 
     private ?CollectingGajiService $service = null;
@@ -65,9 +69,16 @@ class CollectingGaji extends Page
         return $this->pdfAction ??= app(GenerateCollectingGajiPdfAction::class);
     }
 
+    public function mount(): void
+    {
+        $this->coaOptions = $this->getService()->getCoaOptions();
+    }
+
     // Filter utama halaman.
 
     public ?string $tanggalProsesGaji = null;
+
+    public ?string $coa = null;
 
     public ?string $noBuktiGaji = null;
 
@@ -135,6 +146,13 @@ class CollectingGaji extends Page
     public ?string $previewFilename = null;
 
     // Opsi dropdown filter (diisi saat Tanggal Proses Gaji berubah).
+
+    /**
+     * @var array<string, string>
+     */
+    public array $coaOptions = [];
+
+    public ?string $coaAktif = null;
 
     /**
      * @var array<int, string>
@@ -306,6 +324,147 @@ class CollectingGaji extends Page
 
         $this->resetPreview();
         $this->refreshRekap();
+    }
+
+    public function updatedCoa(): void
+    {
+        if (blank($this->coa)) {
+            return;
+        }
+
+        $this->dispatch('open-modal', id: self::MODAL_KONFIRMASI_COA);
+    }
+
+    public function batalKonfirmasiCoa(): void
+    {
+        $this->coa = $this->coaAktif;
+        $this->dispatch('close-modal', id: self::MODAL_KONFIRMASI_COA);
+    }
+
+    public function konfirmasiPilihCoa(): void
+    {
+        $error = $this->getService()->validateTanggalTerisi($this->tanggalProsesGaji);
+
+        if ($error !== null) {
+            $this->dispatch('close-modal', id: self::MODAL_KONFIRMASI_COA);
+            $this->notifyGuard($error);
+
+            return;
+        }
+
+        if (blank($this->coa)) {
+            Notification::make()
+                ->warning()
+                ->title('COA belum dipilih.')
+                ->send();
+
+            return;
+        }
+
+        $jumlah = $this->getService()->countVempSalPayForCoa(
+            (string) $this->tanggalProsesGaji,
+            (string) $this->coa,
+        );
+
+        $this->dispatch('close-modal', id: self::MODAL_KONFIRMASI_COA);
+
+        /*
+         * Data VEMPSALPAY sudah ada = COA ini sudah pernah diproses
+         * untuk tanggal tersebut; proses tidak dilanjutkan.
+         */
+        if ($jumlah > 0) {
+            $this->coa = $this->coaAktif;
+
+            Notification::make()
+                ->warning()
+                ->title('Data VEMPSALPAY untuk COA ini sudah tersedia.')
+                ->body('Periksa data terlebih dahulu. Proses tidak dilanjutkan.')
+                ->send();
+
+            return;
+        }
+
+        $this->dispatch('open-modal', id: self::MODAL_PROSES_COA);
+    }
+
+    public function batalProsesCoa(): void
+    {
+        $this->coa = $this->coaAktif;
+        $this->dispatch('close-modal', id: self::MODAL_PROSES_COA);
+    }
+
+    public function prosesCoa(): void
+    {
+        $error = $this->getService()->validateTanggalTerisi($this->tanggalProsesGaji);
+
+        if ($error !== null) {
+            $this->dispatch('close-modal', id: self::MODAL_PROSES_COA);
+            $this->notifyGuard($error);
+
+            return;
+        }
+
+        if (blank($this->coa)) {
+            $this->dispatch('close-modal', id: self::MODAL_PROSES_COA);
+
+            Notification::make()
+                ->warning()
+                ->title('COA belum dipilih.')
+                ->send();
+
+            return;
+        }
+
+        try {
+            $jumlahBaris = $this->getService()->updateCoaThempSalRef(
+                (string) $this->tanggalProsesGaji,
+                (string) $this->coa,
+            );
+        } catch (\RuntimeException $e) {
+            $this->dispatch('close-modal', id: self::MODAL_PROSES_COA);
+            $this->coa = $this->coaAktif;
+
+            Notification::make()
+                ->danger()
+                ->title($e->getMessage())
+                ->send();
+
+            return;
+        } catch (\Throwable $e) {
+            report($e);
+
+            $this->dispatch('close-modal', id: self::MODAL_PROSES_COA);
+            $this->coa = $this->coaAktif;
+
+            Notification::make()
+                ->danger()
+                ->title('Proses update COA gagal. Tidak ada data yang diubah.')
+                ->body('Hubungi administrator jika masalah berlanjut.')
+                ->send();
+
+            return;
+        }
+
+        $this->dispatch('close-modal', id: self::MODAL_PROSES_COA);
+
+        if ($jumlahBaris === 0) {
+            $this->coa = $this->coaAktif;
+
+            Notification::make()
+                ->warning()
+                ->title('Tidak ada baris THEMPSALREF yang cocok untuk di-update.')
+                ->body('Pastikan data THEMPSALREF untuk tanggal dan karyawan pada COA ini tersedia.')
+                ->send();
+
+            return;
+        }
+
+        $this->coaAktif = $this->coa;
+
+        Notification::make()
+            ->success()
+            ->title("Update COA berhasil, {$jumlahBaris} baris THEMPSALREF diperbarui.")
+            ->send();
     }
 
     // Tanggal Proses Gaji berubah.
@@ -821,6 +980,8 @@ class CollectingGaji extends Page
      */
     private function resetStateTanggal(): void
     {
+        $this->coa = null;
+        $this->coaAktif = null;
         $this->noBuktiGaji = null;
         $this->bankKas = null;
         $this->lokasi = null;

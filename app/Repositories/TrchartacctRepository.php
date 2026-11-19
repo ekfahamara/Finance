@@ -14,6 +14,26 @@ final class TrchartacctRepository
     }
 
     /** @return array<string, string> */
+    public function distinctCostOptions(): array
+    {
+        return Trchartacct::query()
+            ->whereNotNull('c_cost')
+            ->where('c_cost', '<>', '')
+            ->orderBy('c_cost')
+            ->get(['c_cost', 'e_cost'])
+            ->unique(fn ($item) => trim((string) $item->c_cost))
+            ->mapWithKeys(function ($item): array {
+                $kode = trim((string) $item->c_cost);
+                $nama = trim((string) $item->e_cost);
+
+                return [
+                    $kode => $nama !== '' ? "{$kode} - {$nama}" : $kode,
+                ];
+            })
+            ->all();
+    }
+
+    /** @return array<string, string> */
     public function optionsForDropdown(): array
     {
         return Cache::remember('plafond:sandi_options', now()->addHour(), function () {
