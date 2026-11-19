@@ -66,7 +66,7 @@ it('seeds master and reference data for pembayaran gaji', function () {
     expect(Trbank::query()->where('c_bank', 'BCA')->exists())->toBeTrue();
     expect(Trpaymentseq::query()->where('c_genseq', 'BB-202605')->exists())->toBeTrue();
     expect(Trbankgaji::query()->where('c_bank_gaji', 'BNI')->exists())->toBeTrue();
-    expect(Vempsalpaylist::query()->count())->toBe(200);
+    expect(Vempsalpaylist::query()->count())->toBe(800);
 });
 
 it('can create and relate tmcashout and tmcashoutitem', function () {
@@ -109,7 +109,7 @@ it('can create and relate tmcashout and tmcashoutitem', function () {
     expect($item->cashout->i_inv_payrecpt)->toBe('BB-202605-00001');
 });
 
-it('creates pembayaran gaji transaction and updates sequence and tmempsalpay', function () {
+it('creates transfer pembayaran gaji with TR prefix and updates sequence', function () {
     $this->seed(PembayaranGajiSeeder::class);
 
     // Create test tmempsalpay row
@@ -119,6 +119,10 @@ it('creates pembayaran gaji transaction and updates sequence and tmempsalpay', f
         'i_inv_gaji' => 'INV-001',
         'c_bank_gaji' => 'BCA',
         'c_emp_payloc' => 'JKT',
+        'c_cost' => 'CF1',
+        'c_sal_paystat' => '-',
+        'c_org_payrecpt' => '-',
+        'i_inv_payrecpt' => '-',
         'v_emp_tunjgaji' => 10000000.00,
         'v_emp_potgaji' => 1000000.00,
         'v_emp_gaji' => 9000000.00,
@@ -136,6 +140,82 @@ it('creates pembayaran gaji transaction and updates sequence and tmempsalpay', f
         'cara_pembayaran' => 'TRF',
         'pj_kode' => '130008',
         'rek_val' => 'IDR',
+        'rek_bayar_no' => '0012399881',
+        'rek_bayar_bank_kode' => 'BCA',
+        'rek_bayar_jenis_kode' => '01',
+    ];
+
+    $rincian = [
+        [
+            'unit_org' => '50H00',
+            'nama_unit' => 'DIVISI TI',
+            'via' => 'BCA',
+            'besar_gaji' => 10000000.00,
+            'potongan' => 1000000.00,
+            'jumlah_dibayar' => 9000000.00,
+            'i_inv_gaji' => 'INV-001',
+            'c_cost' => 'CF1',
+            'c_emp_payloc' => 'JKT',
+        ],
+    ];
+
+    $cashout = $service->createPembayaranGaji($headerData, $rincian, 'testuser');
+
+    expect($cashout->i_inv_payrecpt)->toBe('TR-2605-00001');
+    expect($cashout->v_inv_payrecpt)->toEqual(9000000.00);
+
+    // Check item
+    $items = TmCashoutItem::query()->where('i_inv_payrecpt', 'TR-2605-00001')->get();
+    expect($items)->toHaveCount(1);
+    expect($items->first()->v_inv_payrecpt)->toEqual(9000000.00);
+
+    // Check tmempsalpay status updated
+    $salpay = Tmempsalpay::query()->where('i_inv_gaji', 'INV-001')->first();
+    expect($salpay->c_sal_paystat)->toBe('TRN');
+    expect($salpay->i_inv_payrecpt)->toBe('TR-2605-00001');
+
+    // Test delete rollback
+    $service->deletePembayaranGaji('TR-2605-00001');
+    expect(TmCashout::query()->where('i_inv_payrecpt', 'TR-2605-00001')->exists())->toBeFalse();
+    expect(TmCashoutItem::query()->where('i_inv_payrecpt', 'TR-2605-00001')->exists())->toBeFalse();
+
+    $salpay->refresh();
+    expect($salpay->c_sal_paystat)->toBe('-');
+});
+
+it('creates non-transfer pembayaran gaji with BB prefix', function () {
+    $this->seed(PembayaranGajiSeeder::class);
+
+    Tmempsalpay::query()->create([
+        'd_proc_gaji' => '2026-05-31',
+        'c_org_cur' => '50H00',
+        'i_inv_gaji' => 'INV-001',
+        'c_bank_gaji' => 'BCA',
+        'c_emp_payloc' => 'JKT',
+        'c_cost' => 'CF1',
+        'c_sal_paystat' => '-',
+        'c_org_payrecpt' => '-',
+        'i_inv_payrecpt' => '-',
+        'v_emp_tunjgaji' => 10000000.00,
+        'v_emp_potgaji' => 1000000.00,
+        'v_emp_gaji' => 9000000.00,
+    ]);
+
+    $service = app(PembayaranGajiService::class);
+
+    $headerData = [
+        'nomor_bukti' => 'INV-001',
+        'tgl_proses' => '2026-05-31',
+        'tgl_bukti_media' => '2026-05-31',
+        'no_bukti_media_prefix' => 'KU0000',
+        'bank_kode' => 'BCA',
+        'uraian_pembayaran' => 'Uji Pembayaran Gaji',
+        'cara_pembayaran' => 'CHK',
+        'pj_kode' => '130008',
+        'rek_val' => 'IDR',
+        'rek_bayar_no' => '0012399881',
+        'rek_bayar_bank_kode' => 'BCA',
+        'rek_bayar_jenis_kode' => '01',
     ];
 
     $rincian = [
@@ -155,25 +235,18 @@ it('creates pembayaran gaji transaction and updates sequence and tmempsalpay', f
     $cashout = $service->createPembayaranGaji($headerData, $rincian, 'testuser');
 
     expect($cashout->i_inv_payrecpt)->toBe('BB-2605-00001');
-    expect($cashout->v_inv_payrecpt)->toEqual(9000000.00);
 
-    // Check item
-    $items = TmCashoutItem::query()->where('i_inv_payrecpt', 'BB-2605-00001')->get();
-    expect($items)->toHaveCount(1);
-    expect($items->first()->v_inv_payrecpt)->toEqual(9000000.00);
+    $item = TmCashoutItem::query()
+        ->where('i_inv_payrecpt', 'BB-2605-00001')
+        ->first();
 
-    // Check tmempsalpay status updated
-    $salpay = Tmempsalpay::query()->where('i_inv_gaji', 'INV-001')->first();
-    expect($salpay->c_sal_paystat)->toBe('TRN');
-    expect($salpay->i_inv_payrecpt)->toBe('BB-2605-00001');
+    expect($item)->not->toBeNull();
+    expect($item->c_pay)->toBe('CHK');
 
-    // Test delete rollback
     $service->deletePembayaranGaji('BB-2605-00001');
+
     expect(TmCashout::query()->where('i_inv_payrecpt', 'BB-2605-00001')->exists())->toBeFalse();
     expect(TmCashoutItem::query()->where('i_inv_payrecpt', 'BB-2605-00001')->exists())->toBeFalse();
-
-    $salpay->refresh();
-    expect($salpay->c_sal_paystat)->toBe('-');
 });
 
 it('can run individual seeders independently', function () {
@@ -181,8 +254,8 @@ it('can run individual seeders independently', function () {
     expect(Trorgid::query()->count())->toBe(1);
 
     $this->seed(TrbankgajiSeeder::class);
-    expect(Trbankgaji::query()->count())->toBe(1);
+    expect(Trbankgaji::query()->count())->toBe(4);
 
     $this->seed(VempsalpaylistSeeder::class);
-    expect(Vempsalpaylist::query()->count())->toBe(200);
+    expect(Vempsalpaylist::query()->count())->toBe(800);
 });

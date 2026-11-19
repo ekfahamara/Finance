@@ -61,7 +61,7 @@ it('updates form fields through modal selection handlers', function () {
         ->assertSet('data.pon_seq', '001')
         ->assertSet('data.pon_sub', '01')
         ->assertSet('data.pon_ket', 'Pengembangan N219')
-        ->call('pilihRekBayar', '0012399881', 'BANK CENTRAL ASIA TBK', 'BCA', 'IDR')
+        ->call('pilihRekBayar', '0012399881', 'BANK CENTRAL ASIA TBK', 'BCA', 'IDR', '01')
         ->assertSet('data.rek_bayar_no', '0012399881')
         ->assertSet('data.rek_bayar_nama', 'BANK CENTRAL ASIA TBK')
         ->assertSet('data.rek_val', 'IDR')
@@ -77,6 +77,7 @@ it('updates form fields through modal selection handlers', function () {
 it('inserts cashout transaction and detail items into database', function () {
     Livewire::test(PembayaranGaji::class)
         ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->call('pilihRekBayar', '0012399881', 'BANK CENTRAL ASIA TBK', 'BCA', 'IDR', '01')
         ->set('data.uraian_pembayaran', 'Pembayaran Gaji Bulan Mei 2026')
         ->call('insert');
 
@@ -99,6 +100,7 @@ it('opens form nota transfer when print action is triggered', function () {
 it('shows cash-out voucher after form nota transfer is confirmed', function () {
     Livewire::test(PembayaranGaji::class)
         ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->set('data.cara_pembayaran', 'CHK')
         ->call('print')
         ->set('formNotaTransferData.operator_nik', '130008')
         ->set('formNotaTransferData.operator_nama', 'BAGIAN PEMBAYARAN GAJI (CASHOUT)')
@@ -114,7 +116,7 @@ it('shows cash-out voucher after form nota transfer is confirmed', function () {
         ->assertSee('KU0000 - BB-')
         ->assertSee('AC000 - INV-2026-001')
         ->assertSee('BAGIAN PEMBAYARAN GAJI (CASHOUT) (130008)')
-        ->assertSee('Cara Pembayaran : TRF')
+        ->assertSee('Cara Pembayaran : CHK')
         ->assertSee('Cek/Giro No. - dari Rek. No. - (IDR)')
         ->assertSee('Tanggal :')
         ->assertSee('Unit Org. / Nomor Ref./Item')
@@ -134,7 +136,7 @@ it('keeps form nota transfer open when required data is missing', function () {
         ->assertSet('showPrintModal', false);
 });
 
-it('generates bukti cash-out pdf with transfer data', function () {
+it('generates bukti kas/bank pdf for non-transfer payment', function () {
     $action = app(GeneratePembayaranGajiPdfAction::class);
 
     $out = $action->handle(
@@ -142,6 +144,70 @@ it('generates bukti cash-out pdf with transfer data', function () {
             'tgl_bukti_media' => '2026-05-31',
             'tgl_proses' => '2026-05-31',
             'no_bukti_media' => 'BB-2605-00001',
+            'no_bukti_media_prefix' => 'KU0000',
+            'nomor_bukti' => 'INV-2026-001',
+            'c_org_id' => 'CO',
+            'pon_no' => 'GS',
+            'pon_seq' => '001',
+            'pon_sub' => '01',
+            'pon_ket' => 'PROJECT TEST',
+            'bank_kode' => 'BCA',
+            'uraian_pembayaran' => 'Pembayaran Gaji Test',
+            'cara_pembayaran' => 'CHK',
+            'rek_bayar_no' => '0012399881',
+            'no_giro_cek' => 'BG-001',
+        ],
+        [
+            ['unit_org' => '50H00', 'nama_unit' => 'UNIT TEST', 'via' => 'BCA', 'besar_gaji' => 50000000, 'potongan' => 2500000, 'jumlah_dibayar' => 47500000, 'i_inv_gaji' => 'INV-2026-001', 'c_cost' => '510000'],
+            ['unit_org' => '50H00', 'nama_unit' => 'UNIT TEST 2', 'via' => 'BCA', 'besar_gaji' => 10000000, 'potongan' => 0, 'jumlah_dibayar' => 10000000, 'i_inv_gaji' => 'INV-2026-002', 'c_cost' => '510001'],
+        ],
+        [
+            'jenis_transfer' => 'TRA',
+            'operator_nik' => '130008',
+            'operator_nama' => 'OPERATOR TEST',
+            'operator_jabatan' => 'KASUBDIV',
+            'originator_nik' => '130009',
+            'originator_nama' => 'ORIGINATOR TEST',
+            'nama_penerima' => 'PENERIMA TEST',
+            'no_rekening' => '1234567890',
+            'nama_alamat_bank' => 'BANK TEST',
+        ],
+        57500000.0,
+        'TESTUSER'
+    );
+
+    expect($out['pdf'])->not->toBeEmpty()
+        ->and($out['filename'])->toContain('Bukti_Gaji_')
+        ->and($out['judul'])->toBe('BUKTI KAS/BANK PENGELUARAN')
+        ->and($out['info']['nomor'])->toBe('KU0000 - BB-2605-00001')
+        ->and($out['info']['nomor_transaksi'])->toBe('AC000 - INV-2026-001')
+        ->and($out['info']['kode_organisasi'])->toBe('-')
+        ->and($out['info']['kode_pon'])->toBe('GS 001 01 PROJECT TEST')
+        ->and($out['info']['dibayarkan_kepada'])->toBe('OPERATOR TEST (130008)')
+        ->and($out['info']['rek_sumber'])->toBe('0012399881')
+        ->and($out['info']['tanggal_cetak'])->toBe(now('Asia/Jakarta')->format('d-m-Y'))
+        ->and($out['info']['uang_sejumlah'])->toBe(57500000.0)
+        ->and($out['info']['terbilang'])->toBe('Lima Puluh Tujuh Juta Lima Ratus Ribu Rupiah')
+        ->and($out['info']['jumlah_terbilang'])->toBe('Lima Puluh Tujuh Juta Lima Ratus Ribu Rupiah')
+        ->and($out['info']['bukti_pendukung'])->toBe(['INV-2026-001', 'INV-2026-002'])
+        ->and($out['rows'])->toHaveCount(1)
+        ->and($out['rows'][0]['unit_org'])->toBe('TERLAMPIR')
+        ->and($out['rows'][0]['nomor_ref'])->toBe('TERLAMPIR')
+        ->and($out['rows'][0]['coa'])->toBe('510000, 510001')
+        ->and($out['rows'][0]['uraian'])->toBe('Pembayaran Gaji Test')
+        ->and($out['rows'][0]['nilai_transaksi'])->toBe(57500000.0)
+        ->and($out['rows'][0]['jumlah'])->toBe(57500000.0)
+        ->and($out['rows'][0]['kurs'])->toBe('IDR');
+});
+
+it('generates nota transfer pdf for transfer payment', function () {
+    $action = app(GeneratePembayaranGajiPdfAction::class);
+
+    $out = $action->handle(
+        [
+            'tgl_bukti_media' => '2026-05-31',
+            'tgl_proses' => '2026-05-31',
+            'no_bukti_media' => 'TR-2605-00001',
             'no_bukti_media_prefix' => 'KU0000',
             'nomor_bukti' => 'INV-2026-001',
             'c_org_id' => 'CO',
@@ -176,35 +242,34 @@ it('generates bukti cash-out pdf with transfer data', function () {
 
     expect($out['pdf'])->not->toBeEmpty()
         ->and($out['filename'])->toContain('Bukti_Gaji_')
-        ->and($out['info']['nomor'])->toBe('KU0000 - BB-2605-00001')
-        ->and($out['info']['nomor_transaksi'])->toBe('AC000 - INV-2026-001')
+        ->and($out['judul'])->toBe('BUKTI PEMBAYARAN GAJI')
+        ->and($out['info']['nomor'])->toBe('KU0000 - TR-2605-00001')
+        ->and($out['info']['no_nota'])->toBe('TR-2605-00001')
+        ->and($out['info']['jenis_transfer'])->toBe('TRA')
         ->and($out['info']['kode_organisasi'])->toBe('-')
-        ->and($out['info']['kode_pon'])->toBe('GS 001 01 PROJECT TEST')
-        ->and($out['info']['dibayarkan_kepada'])->toBe('OPERATOR TEST (130008)')
-        ->and($out['info']['rek_sumber'])->toBe('0012399881')
-        ->and($out['info']['tanggal_cetak'])->toBe(now('Asia/Jakarta')->format('d-m-Y'))
-        ->and($out['info']['uang_sejumlah'])->toBe(57500000.0)
         ->and($out['info']['terbilang'])->toBe('Lima Puluh Tujuh Juta Lima Ratus Ribu Rupiah')
-        ->and($out['info']['bukti_pendukung'])->toBe(['INV-2026-001', 'INV-2026-002'])
-        ->and($out['rows'])->toHaveCount(1)
-        ->and($out['rows'][0]['unit_org'])->toBe('TERLAMPIR')
-        ->and($out['rows'][0]['nomor_ref'])->toBe('TERLAMPIR')
-        ->and($out['rows'][0]['coa'])->toBe('510000, 510001')
-        ->and($out['rows'][0]['uraian'])->toBe('Pembayaran Gaji Test')
-        ->and($out['rows'][0]['nilai_transaksi'])->toBe(57500000.0)
-        ->and($out['rows'][0]['jumlah'])->toBe(57500000.0)
-        ->and($out['rows'][0]['kurs'])->toBe('IDR');
+        ->and($out['info']['jumlah_terbilang'])->toBe('Lima Puluh Tujuh Juta Lima Ratus Ribu Rupiah')
+        ->and($out['rows'])->toHaveCount(2)
+        ->and($out['rows'][0]['no'])->toBe(1)
+        ->and($out['rows'][0]['unit_org'])->toBe('50H00')
+        ->and($out['rows'][0]['nama_unit'])->toBe('UNIT TEST')
+        ->and($out['rows'][0]['jumlah_dibayar'])->toBe(47500000.0)
+        ->and($out['rows'][1]['no'])->toBe(2)
+        ->and($out['rows'][1]['nama_unit'])->toBe('UNIT TEST 2')
+        ->and($out['rows'][1]['jumlah_dibayar'])->toBe(10000000.0);
 });
 
 it('updates transaction details on update action', function () {
     $component = Livewire::test(PembayaranGaji::class)
         ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->call('pilihRekBayar', '0012399881', 'BANK CENTRAL ASIA TBK', 'BCA', 'IDR', '01')
         ->set('data.uraian_pembayaran', 'Pembayaran Awal')
         ->call('insert');
 
     $noBukti = TmCashout::query()->first()->i_inv_payrecpt;
 
-    $component->set('data.uraian_pembayaran', 'Pembayaran Revisi')
+    $component->call('muatTransaksiLama', $noBukti)
+        ->set('data.uraian_pembayaran', 'Pembayaran Revisi')
         ->call('update');
 
     expect(TmCashout::query()->where('i_inv_payrecpt', $noBukti)->first()->e_inv_payrecpt)
@@ -214,6 +279,7 @@ it('updates transaction details on update action', function () {
 it('deletes transaction and resets state on delete action', function () {
     $component = Livewire::test(PembayaranGaji::class)
         ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->call('pilihRekBayar', '0012399881', 'BANK CENTRAL ASIA TBK', 'BCA', 'IDR', '01')
         ->set('data.uraian_pembayaran', 'Pembayaran Akan Dihapus')
         ->call('insert');
 
