@@ -127,6 +127,46 @@ it('shows cash-out voucher after form nota transfer is confirmed', function () {
         ->assertSee('Bandung, '.now('Asia/Jakarta')->format('d-m-Y'));
 });
 
+it('shows nota transfer preview after form nota transfer is confirmed for transfer payment', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
+        ->call('pilihPon', 'GS', '001', '01', 'PROJECT TEST')
+        ->call('print')
+        ->set('formNotaTransferData.operator_nik', '130008')
+        ->set('formNotaTransferData.operator_nama', 'OPERATOR TEST')
+        ->set('formNotaTransferData.operator_jabatan', 'KASUBDIV')
+        ->set('formNotaTransferData.originator_nik', '130009')
+        ->set('formNotaTransferData.originator_nama', 'ORIGINATOR TEST')
+        ->set('formNotaTransferData.nama_penerima', 'PENERIMA TEST')
+        ->set('formNotaTransferData.no_rekening', '1234567890')
+        ->set('formNotaTransferData.nama_alamat_bank', 'BANK TEST JAKARTA')
+        ->set('formNotaTransferData.berita_penerima', 'BERITA TEST')
+        ->set('formNotaTransferData.bank_koresponden', 'BANK KORESPONDEN TEST')
+        ->call('konfirmasiFormNotaTransfer')
+        ->assertSet('showFormNotaTransferModal', false)
+        ->assertSet('showPrintModal', true)
+        ->assertSee('Cetak Nota Transfer')
+        ->assertSee('Nota Transfer / Transfer Note')
+        ->assertSee('Kode PON / PON Code')
+        ->assertSee('GS')
+        ->assertSee('(TRA) Transfer dengan kawat / Cable Transfer')
+        ->assertSee('✓')
+        ->assertSee('Kode Organisasi / Org. Code')
+        ->assertSee('KU0000')
+        ->assertSee('Cap dan Tanda tangan Pejabat')
+        ->assertSee('FORM KU_TRF02')
+        ->assertSee('7. Nama dan Alamat Penerima')
+        ->assertSee('12. Nilai transferan')
+        ->assertSee('14. Perincian / Details')
+        ->assertSee('• Bukti Gaji')
+        ->assertSee('PENERIMA TEST')
+        ->assertSee('1234567890')
+        ->assertSee('BANK TEST JAKARTA')
+        ->assertSee('BERITA TEST')
+        ->assertSee('BANK KORESPONDEN TEST')
+        ->assertDontSee('Cara Pembayaran : CHK');
+});
+
 it('keeps form nota transfer open when required data is missing', function () {
     Livewire::test(PembayaranGaji::class)
         ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
@@ -178,11 +218,15 @@ it('generates bukti kas/bank pdf for non-transfer payment', function () {
 
     expect($out['pdf'])->not->toBeEmpty()
         ->and($out['filename'])->toContain('Bukti_Gaji_')
+        ->and($out['template'])->toBe('pdf.pembayaran-gaji')
         ->and($out['judul'])->toBe('BUKTI KAS/BANK PENGELUARAN')
         ->and($out['info']['nomor'])->toBe('KU0000 - BB-2605-00001')
         ->and($out['info']['nomor_transaksi'])->toBe('AC000 - INV-2026-001')
-        ->and($out['info']['kode_organisasi'])->toBe('-')
+        ->and($out['info']['kode_organisasi'])->toBe('KU0000')
         ->and($out['info']['kode_pon'])->toBe('GS 001 01 PROJECT TEST')
+        ->and($out['info']['pon_pgm'])->toBe('GS')
+        ->and($out['info']['pon_pgm_sub'])->toBe('001')
+        ->and($out['info']['pon_pgm_versi'])->toBe('01')
         ->and($out['info']['dibayarkan_kepada'])->toBe('OPERATOR TEST (130008)')
         ->and($out['info']['rek_sumber'])->toBe('0012399881')
         ->and($out['info']['tanggal_cetak'])->toBe(now('Asia/Jakarta')->format('d-m-Y'))
@@ -242,11 +286,15 @@ it('generates nota transfer pdf for transfer payment', function () {
 
     expect($out['pdf'])->not->toBeEmpty()
         ->and($out['filename'])->toContain('Bukti_Gaji_')
+        ->and($out['template'])->toBe('pdf.nota-transfer')
         ->and($out['judul'])->toBe('BUKTI PEMBAYARAN GAJI')
         ->and($out['info']['nomor'])->toBe('KU0000 - TR-2605-00001')
         ->and($out['info']['no_nota'])->toBe('TR-2605-00001')
         ->and($out['info']['jenis_transfer'])->toBe('TRA')
-        ->and($out['info']['kode_organisasi'])->toBe('-')
+        ->and($out['info']['kode_organisasi'])->toBe('KU0000')
+        ->and($out['info']['pon_pgm'])->toBe('GS')
+        ->and($out['info']['pon_pgm_sub'])->toBe('001')
+        ->and($out['info']['pon_pgm_versi'])->toBe('01')
         ->and($out['info']['terbilang'])->toBe('Lima Puluh Tujuh Juta Lima Ratus Ribu Rupiah')
         ->and($out['info']['jumlah_terbilang'])->toBe('Lima Puluh Tujuh Juta Lima Ratus Ribu Rupiah')
         ->and($out['rows'])->toHaveCount(2)
@@ -257,6 +305,51 @@ it('generates nota transfer pdf for transfer payment', function () {
         ->and($out['rows'][1]['no'])->toBe(2)
         ->and($out['rows'][1]['nama_unit'])->toBe('UNIT TEST 2')
         ->and($out['rows'][1]['jumlah_dibayar'])->toBe(10000000.0);
+});
+
+it('renders target nota transfer form with merged sections and total-only details', function () {
+    $html = view('pdf.nota-transfer', [
+        'info' => [
+            'pon_pgm' => 'PGM-UNIK',
+            'pon_pgm_sub' => 'SUB-UNIK',
+            'pon_pgm_versi' => 'VER-UNIK',
+            'jenis_transfer' => 'TRA',
+            'kode_organisasi' => 'KU0000',
+            'biaya_bank' => 'BENEFICIARY',
+            'valuta' => 'IDR',
+            'pj_nama' => 'PEJABAT TEST',
+            'pj_kode' => '130008',
+        ],
+        'rows' => [
+            [
+                'no' => 1,
+                'unit_org' => 'UNIT-UNIK',
+                'nama_unit' => 'NAMA-UNIT-UNIK',
+                'jumlah_dibayar' => 1000,
+            ],
+        ],
+        'total' => ['jumlah_dibayar' => 1000],
+    ])->render();
+
+    expect($html)
+        ->toContain('PGM-UNIK')
+        ->toContain('SUB-UNIK')
+        ->toContain('VER-UNIK')
+        ->toContain('KU0000')
+        ->toContain('✓')
+        ->toContain('class="nt-combined"')
+        ->toContain('7. Nama dan Alamat Penerima')
+        ->toContain('12. Nilai transferan')
+        ->toContain('13. Catatan / Notes')
+        ->toContain('14. Perincian / Details')
+        ->toContain('• Bukti Gaji')
+        ->toContain('15. Tempat & Tanggal')
+        ->toContain('16. Cap dan Tanda tangan Pejabat')
+        ->toContain('PEJABAT TEST')
+        ->toContain('FORM KU_TRF02')
+        ->not->toContain('Unit Organisasi')
+        ->not->toContain('NAMA-UNIT-UNIK')
+        ->not->toContain('>LEA<');
 });
 
 it('updates transaction details on update action', function () {

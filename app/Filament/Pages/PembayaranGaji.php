@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Actions\PembayaranGaji\GeneratePembayaranGajiPdfAction;
 use App\Models\Trbank;
 use App\Models\Trpay;
 use App\Models\User;
@@ -207,6 +208,24 @@ class PembayaranGaji extends Page implements HasForms
     {
         return (float) collect($this->rincianGaji)->sum(
             fn (array $row) => (float) ($row['jumlah_dibayar'] ?? (($row['besar_gaji'] ?? 0) - ($row['potongan'] ?? 0)))
+        );
+    }
+
+    public function getPrintPreviewDataProperty(): array
+    {
+        if (! $this->showPrintModal || empty($this->rincianGaji)) {
+            return [];
+        }
+
+        $user = auth()->user();
+        $printedBy = $user instanceof User ? $user->name : 'CASHOUT';
+
+        return app(GeneratePembayaranGajiPdfAction::class)->buildPrintData(
+            $this->data ?? [],
+            $this->rincianGaji,
+            $this->formNotaTransferData,
+            $this->jumlahPembayaran,
+            $printedBy,
         );
     }
 

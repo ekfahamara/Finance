@@ -124,6 +124,9 @@
         : 'JABATAN OTORISATOR';
 
     $tanggalCetak = now('Asia/Jakarta')->format('d-m-Y');
+
+    $isTransferPreview = strtoupper(trim((string) ($data['cara_pembayaran'] ?? ''))) === 'TRF';
+    $previewData = $isTransferPreview ? $this->printPreviewData : [];
 @endphp
 
 <div
@@ -140,7 +143,7 @@
         <div class="flex items-center justify-between border-b border-gray-200 dark:border-white/10 px-6 py-4 bg-gray-50 dark:bg-gray-800/50 print:hidden">
             <h3 class="text-base font-semibold text-gray-950 dark:text-white flex items-center gap-2">
                 <x-filament::icon icon="heroicon-o-printer" class="h-5 w-5 text-primary-600" />
-                Cetak Bukti Kas/Bank Pengeluaran
+                {{ $isTransferPreview ? 'Cetak Nota Transfer' : 'Cetak Bukti Kas/Bank Pengeluaran' }}
             </h3>
             <div class="flex items-center gap-2">
                 <x-filament::button
@@ -167,8 +170,15 @@
         </div>
 
         <div class="flex-1 overflow-y-auto p-8 print:p-0 print:overflow-visible print:text-black" id="printable-voucher">
-            <div class="flex items-center justify-between border-b-2 border-black pb-3 mb-3">
-                <img src="{{ asset('images/logo-perusahaan.png') }}" alt="Logo PT DI" class="h-16 w-16 object-contain">
+            @if ($isTransferPreview)
+                @include('filament.pages.partials.preview-nota-transfer', [
+                    'info' => $previewData['info'] ?? [],
+                    'rows' => $previewData['rows'] ?? [],
+                    'total' => $previewData['total'] ?? [],
+                ])
+            @else
+                <div class="flex items-center justify-between border-b-2 border-black pb-3 mb-3">
+                    <img src="{{ asset('images/logo-perusahaan.png') }}" alt="Logo PT DI" class="h-16 w-16 object-contain">
 
                 <div class="flex-1 text-center">
                     <h1 class="text-lg font-bold uppercase tracking-wide">BUKTI KAS/BANK PENGELUARAN</h1>
@@ -191,7 +201,7 @@
                     </td>
                     <td class="w-1/3 border border-black px-2 py-1 align-top">
                         <div class="font-semibold">Kode Organisasi :</div>
-                        <div class="pl-2">-</div>
+                        <div class="pl-2">{{ $prefix }}</div>
                     </td>
                 </tr>
                 <tr>
@@ -306,6 +316,7 @@
                     </tr>
                 </table>
             </div>
+            @endif
         </div>
     </div>
 </div>

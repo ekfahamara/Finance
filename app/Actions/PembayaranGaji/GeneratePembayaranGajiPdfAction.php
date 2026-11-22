@@ -14,9 +14,41 @@ final class GeneratePembayaranGajiPdfAction
      * @param  array<string, mixed>  $data
      * @param  array<int, array<string, mixed>>  $rincianGaji
      * @param  array<string, mixed>  $formNotaTransfer
-     * @return array{judul: string, info: array<string, mixed>, rows: array<int, array<string, mixed>>, total: array<string, float>, filename: string, pdf: string}
+     * @return array{judul: string, info: array<string, mixed>, rows: array<int, array<string, mixed>>, total: array<string, float>, filename: string, template: string, pdf: string}
      */
     public function handle(
+        array $data,
+        array $rincianGaji,
+        array $formNotaTransfer,
+        float $totalPembayaran,
+        string $printedBy,
+    ): array {
+        $out = $this->buildPrintData(
+            $data,
+            $rincianGaji,
+            $formNotaTransfer,
+            $totalPembayaran,
+            $printedBy,
+        );
+
+        $out['pdf'] = Pdf::loadView($out['template'], [
+            'info' => $out['info'],
+            'rows' => $out['rows'],
+            'total' => $out['total'],
+        ])
+            ->setPaper('a4', 'portrait')
+            ->output();
+
+        return $out;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<int, array<string, mixed>>  $rincianGaji
+     * @param  array<string, mixed>  $formNotaTransfer
+     * @return array{judul: string, info: array<string, mixed>, rows: array<int, array<string, mixed>>, total: array<string, float>, filename: string, template: string}
+     */
+    public function buildPrintData(
         array $data,
         array $rincianGaji,
         array $formNotaTransfer,
@@ -147,7 +179,7 @@ final class GeneratePembayaranGajiPdfAction
             'no_nota' => $noBuktiMedia,
 
             // Kode Organisasi
-            'kode_organisasi' => '-',
+            'kode_organisasi' => trim((string) ($data['no_bukti_media_prefix'] ?? '')) ?: '-',
 
             // Nomor PON
             'pon_no' => trim(implode('-', array_filter([
@@ -155,9 +187,15 @@ final class GeneratePembayaranGajiPdfAction
                 $data['pon_seq'] ?? '',
                 $data['pon_sub'] ?? '',
             ], fn ($value) => $value !== ''))),
+            'pon_pgm' => trim((string) ($data['pon_no'] ?? '')) ?: '-',
+            'pon_pgm_sub' => trim((string) ($data['pon_seq'] ?? '')) ?: '-',
+            'pon_pgm_versi' => trim((string) ($data['pon_sub'] ?? '')) ?: '-',
 
             // Lampiran
-            'lampiran' => $data['lampiran'] ?? '-',
+            'lampiran' => $data['lampiran'] ?? '',
+            'cabang_tujuan' => trim((string) ($data['cabang_tujuan'] ?? '')),
+            'valuta' => trim((string) ($data['rek_val'] ?? '')) ?: 'IDR',
+            'kode_form' => 'KU_TRF02',
             'tgl_bukti' => $carbon->translatedFormat('d F Y'),
             'tgl_proses' => $tglProses,
             'uraian' => $data['uraian_pembayaran'] ?? 'Pembayaran Gaji Karyawan',
@@ -198,6 +236,7 @@ final class GeneratePembayaranGajiPdfAction
             'cara_pembayaran' => $data['cara_pembayaran'] ?? 'TRF',
             'cek_giro' => filled($data['no_giro_cek'] ?? null) ? $data['no_giro_cek'] : '-',
             'rek_sumber' => $rekSumber,
+            'rek_debit' => $rekSumber,
             'jumlah_terbilang' => $jumlahTerbilang,
             'printedBy' => $printedBy,
             'printedAt' => $printedNow->format('d/m/Y H:i'),
@@ -219,21 +258,13 @@ final class GeneratePembayaranGajiPdfAction
 
         $template = $isTransfer ? 'pdf.nota-transfer' : 'pdf.pembayaran-gaji';
 
-        $pdfContent = Pdf::loadView($template, [
-            'info' => $info,
-            'rows' => $rows,
-            'total' => $total,
-        ])
-            ->setPaper('a4', 'portrait')
-            ->output();
-
         return [
             'judul' => $info['judul'],
             'info' => $info,
             'rows' => $rows,
             'total' => $total,
             'filename' => $filename,
-            'pdf' => $pdfContent,
+            'template' => $template,
         ];
     }
 }
