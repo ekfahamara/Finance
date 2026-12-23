@@ -82,6 +82,9 @@ DB_PASSWORD=your_db_password
 docker compose up -d --build
 ```
 
+> Di LAN kantor, image Keycloak (`quay.io`) bisa gagal diunduh. Login biasa (tabel `TMGAJIADM`) tidak butuh Keycloak, jadi jalankan layanan lainnya saja:
+> `docker compose up -d --build nginx php mysql redis phpmyadmin`
+
 ### 4. Install dependencies PHP
 
 > **Wajib dijalankan setelah container pertama kali up** (dan setiap kali `composer.lock` berubah). `vendor/` sekarang disimpan di named volume, bukan lagi ikut bind mount host — supaya sinkronisasi file lebih cepat, terutama di Docker Desktop (Mac/Windows). Konsekuensinya, volume itu kosong di run pertama sehingga `composer install` harus dijalankan manual sekali di dalam container.
@@ -112,6 +115,17 @@ docker compose exec php php artisan db:seed
 - **Admin Panel**: http://localhost:8080/admin
 - **phpMyAdmin**: http://localhost:8081
 - **Keycloak**: http://localhost:8180/admin
+
+### Oracle PTDI (data dan login)
+
+Data aplikasi dan akun login sama-sama dibaca dari Oracle. Image PHP sudah berisi Oracle Instant Client 21 dan ekstensi `oci8`.
+
+1. Di `.env`, isi `DB_CONNECTION=oracle`, `DB_HOST`, `DB_PORT`, `DB_SERVICE_NAME`, `DB_DATABASE` (sama dengan service name), `DB_USERNAME`, dan `DB_PASSWORD`.
+2. Isi `DB_SCHEMA=DBADMSI` (pemilik tabel) dan `DB_VIEW_SCHEMA=DBFISP0` (pemilik view `VEMPSALPAY*`).
+3. Login memakai tabel `DBADMSI.TMGAJIADM` (kolom email `I_GAJI_ADMEMAIL`, password bcrypt di `C_GAJI_ADMPSWD`). Akun ditambahkan langsung di tabel itu.
+4. Oracle PTDI tidak punya tabel `sessions`/`cache`/`jobs`, jadi pakai `SESSION_DRIVER=file`, `CACHE_STORE=file`, dan `QUEUE_CONNECTION=sync`.
+
+> Jangan jalankan `migrate` atau `db:seed` saat `DB_CONNECTION=oracle` mengarah ke server PTDI: seeder mengosongkan tabel lalu mengisi data contoh.
 
 ## Perintah Docker
 

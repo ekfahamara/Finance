@@ -64,10 +64,10 @@ final class VponRepository
 
         if (filled($search)) {
             $query->where(function ($q) use ($search) {
-                $q->where('c_pgm', 'like', "%{$search}%")
-                    ->orWhere('c_pgm_sub', 'like', "%{$search}%")
-                    ->orWhere('c_pgm_ver', 'like', "%{$search}%")
-                    ->orWhere('e_pgm', 'like', "%{$search}%");
+                $q->whereLike('c_pgm', "%{$search}%")
+                    ->orWhereLike('c_pgm_sub', "%{$search}%")
+                    ->orWhereLike('c_pgm_ver', "%{$search}%")
+                    ->orWhereLike('e_pgm', "%{$search}%");
             });
         }
 

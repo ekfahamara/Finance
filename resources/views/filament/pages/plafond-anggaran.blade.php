@@ -414,19 +414,20 @@
             </div>
         @endif
 
-        <div class="mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+        <div class="mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap items-center justify-center">
             <x-filament::button
-                color="success"
+                color="primary"
+                outlined
                 icon="heroicon-m-document-arrow-down"
                 :disabled="! $this->dataLoaded"
                 wire:click="exportExcel"
-                class="justify-center"
+                class="h-9 justify-center !bg-primary-50 dark:bg-primary-950"
             >
                 Export To Excel
             </x-filament::button>
 
             <x-filament::button
-                color="primary"
+                color="success"
                 icon="heroicon-m-plus"
                 x-bind:disabled="!canInsert || busy"
                 x-on:click="submitInsert()"
@@ -437,7 +438,7 @@
             </x-filament::button>
 
             <x-filament::button
-                color="warning"
+                color="primary"
                 icon="heroicon-m-pencil-square"
                 x-bind:disabled="!canUpdate || !dirty || busy"
                 x-on:click="submitUpdate()"
@@ -448,7 +449,7 @@
             </x-filament::button>
 
             <x-filament::button
-                color="gray"
+                color="warning"
                 icon="heroicon-m-arrow-uturn-left"
                 wire:click="cancel"
                 class="justify-center"

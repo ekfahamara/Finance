@@ -31,7 +31,7 @@ class PembayaranGaji extends Page implements HasForms
 {
     use InteractsWithForms;
 
-    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-wallet';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-banknotes';
 
     protected static string|UnitEnum|null $navigationGroup = 'Cash Out';
 
@@ -337,11 +337,11 @@ class PembayaranGaji extends Page implements HasForms
                                             ),
                                     ]),
 
-                                Grid::make(4)
+                                Grid::make(5)
                                     ->schema([
                                         Select::make('bank_kode')
                                             ->label('Pembayaran Via')
-                                            ->columnSpan(1)
+                                            ->columnSpan(2)
                                             ->options(fn () => Trbank::query()->pluck('c_bank', 'c_bank')->all())
                                             ->live(),
 
@@ -1084,8 +1084,8 @@ public function insert(): void
             $search = trim($this->searchTransaksiSebelumnya);
 
             $query->where(function ($q) use ($search) {
-                $q->where('i_inv_payrecpt', 'like', "%{$search}%")
-                    ->orWhere('e_inv_payrecpt', 'like', "%{$search}%");
+                $q->whereLike('i_inv_payrecpt', "%{$search}%")
+                    ->orWhereLike('e_inv_payrecpt', "%{$search}%");
             });
         }
 

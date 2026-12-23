@@ -30,16 +30,16 @@
 
     <div class="max-h-[400px] overflow-auto rounded-lg border border-gray-200 dark:border-white/10">
         <table class="w-full min-w-[900px]">
-            <thead class="sticky top-0 bg-gray-100 dark:bg-white/10">
-                <tr class="border-b border-gray-200 dark:border-white/10">
-                    <th class="px-3 py-3 text-left text-sm font-semibold text-gray-950 dark:text-white">NIK</th>
-                    <th class="px-3 py-3 text-left text-sm font-semibold text-gray-950 dark:text-white">Nama</th>
-                    <th class="px-3 py-3 text-left text-sm font-semibold text-gray-950 dark:text-white">Org</th>
-                    <th class="px-3 py-3 text-left text-sm font-semibold text-gray-950 dark:text-white">Nama Penerima</th>
-                    <th class="px-3 py-3 text-left text-sm font-semibold text-gray-950 dark:text-white">No. Rekening</th>
-                    <th class="px-3 py-3 text-left text-sm font-semibold text-gray-950 dark:text-white">Bank</th>
-                    <th class="px-3 py-3 text-right text-sm font-semibold text-gray-950 dark:text-white">Nilai Potongan</th>
-                    <th class="px-3 py-3 text-center text-sm font-semibold text-gray-950 dark:text-white">Aksi</th>
+            <thead class="sticky top-0 bg-primary-600 dark:bg-primary-950">
+                <tr class="border-b border-primary-700 dark:border-primary-800">
+                    <th class="px-3 py-3 text-left text-sm font-semibold text-white">NIK</th>
+                    <th class="px-3 py-3 text-left text-sm font-semibold text-white">Nama</th>
+                    <th class="px-3 py-3 text-left text-sm font-semibold text-white">Org</th>
+                    <th class="px-3 py-3 text-left text-sm font-semibold text-white">Nama Penerima</th>
+                    <th class="px-3 py-3 text-left text-sm font-semibold text-white">No. Rekening</th>
+                    <th class="px-3 py-3 text-left text-sm font-semibold text-white">Bank</th>
+                    <th class="px-3 py-3 text-right text-sm font-semibold text-white">Nilai Potongan</th>
+                    <th class="px-3 py-3 text-center text-sm font-semibold text-white">Aksi</th>
                 </tr>
             </thead>
 

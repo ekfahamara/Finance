@@ -49,8 +49,8 @@ class VempsalpaylistRepository
 
         if (filled($namaBank)) {
             $query->where(function ($q) use ($namaBank) {
-                $q->where('c.n_bank', 'like', "%{$namaBank}%")
-                    ->orWhere('a.c_bank_gaji', 'like', "%{$namaBank}%");
+                $q->whereLike('c.n_bank', "%{$namaBank}%")
+                    ->orWhereLike('a.c_bank_gaji', "%{$namaBank}%");
             });
         }
 

@@ -30,7 +30,6 @@ class TmempSalPayRepository
         return Tmempsalpay::query()
             ->whereDate('d_proc_gaji', $tanggalProsesGaji)
             ->whereNotNull('i_inv_gaji')
-            ->where('i_inv_gaji', '<>', '')
             ->distinct()
             ->orderBy('i_inv_gaji')
             ->pluck('i_inv_gaji')
@@ -51,7 +50,6 @@ class TmempSalPayRepository
         return Tmempsalpay::query()
             ->whereDate('d_proc_gaji', $tanggalProsesGaji)
             ->whereNotNull('c_bank_gaji')
-            ->where('c_bank_gaji', '<>', '')
             ->distinct()
             ->orderBy('c_bank_gaji')
             ->pluck('c_bank_gaji')
@@ -72,7 +70,6 @@ class TmempSalPayRepository
         return Tmempsalpay::query()
             ->whereDate('d_proc_gaji', $tanggalProsesGaji)
             ->whereNotNull('c_emp_payloc')
-            ->where('c_emp_payloc', '<>', '')
             ->distinct()
             ->orderBy('c_emp_payloc')
             ->pluck('c_emp_payloc')
@@ -114,8 +111,8 @@ class TmempSalPayRepository
 
         if (filled($namaBank)) {
             $query->where(function ($q) use ($namaBank) {
-                $q->where('c.n_bank', 'like', "%{$namaBank}%")
-                    ->orWhere('a.c_bank_gaji', 'like', "%{$namaBank}%");
+                $q->whereLike('c.n_bank', "%{$namaBank}%")
+                    ->orWhereLike('a.c_bank_gaji', "%{$namaBank}%");
             });
         }
 
@@ -300,7 +297,7 @@ class TmempSalPayRepository
                 'COALESCE(b.n_org, a.c_org_cur) AS nama_unit_organisasi'
             )
             ->selectRaw(
-                "CONCAT(a.c_org_cur, ' - ', COALESCE(b.n_org, a.c_org_cur)) AS cost_center"
+                "CONCAT(CONCAT(a.c_org_cur, ' - '), COALESCE(b.n_org, a.c_org_cur)) AS cost_center"
             )
             ->selectRaw(
                 'a.c_emp_payloc AS lokasi'
@@ -422,6 +419,8 @@ class TmempSalPayRepository
         $orgId = self::ORG_ID_DEFAULT;
         $currency = self::CURRENCY_DEFAULT;
         $status = self::STATUS_DEFAULT;
+        // Lewat grammar supaya di Oracle menjadi "DBFISP0"."VEMPSALPAY".
+        $source = DB::connection()->getQueryGrammar()->wrapTable('vempsalpay');
 
         return <<<"SQL"
             INSERT INTO tmempsalpay (
@@ -467,7 +466,7 @@ class TmempSalPayRepository
                 '{$status}',
                 '{$status}',
                 '{$status}'
-            FROM vempsalpay
+            FROM {$source}
             WHERE d_proc_gaji = ?
               AND i_jour LIKE ?
               AND c_bank_gaji LIKE ?

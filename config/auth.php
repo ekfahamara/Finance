@@ -63,7 +63,8 @@ return [
 
     'providers' => [
         'users' => [
-            'driver' => 'eloquent',
+            // App\Auth\AdminUserProvider (didaftarkan di AppServiceProvider).
+            'driver' => 'tmgajiadm',
             'model' => env('AUTH_MODEL', User::class),
         ],
 

@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('tmemppl', function (Blueprint $table) {
-            $table->char('i_emp', 10);
+            $table->char('i_emp', 6);
             $table->char('n_emp_pl', 100);
             $table->char('i_acct_pl', 20);
             $table->char('n_bank_pl', 3);

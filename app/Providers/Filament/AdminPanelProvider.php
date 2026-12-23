@@ -36,8 +36,9 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->viteTheme('resources/css/filament/admin/theme.css')
-            ->login()
+            ->login() 
             ->darkMode(false)
+            ->font('Poppins')
             ->brandName('Finance')
             ->globalSearch(false)
             ->sidebarCollapsibleOnDesktop()
@@ -50,7 +51,21 @@ class AdminPanelProvider extends PanelProvider
                 fn (): string => view('filament.topbar.periode-aktif')->render(),
             )
             ->colors([
-                'primary' => Color::Amber,
+                // 'primary' => Color::Amber,
+                'primary' => [
+                    50 => '#E8EDF5',
+                    100 => '#D1DBEB',
+                    200 => '#A3B7D7',
+                    300 => '#7593C3',
+                    400 => '#476FAF',
+                    500 => '#24477F',
+                    600 => '#102F6B',
+                    700 => '#0D2656',
+                    800 => '#0A1D41',
+                    900 => '#07142C',
+                    950 => '#040B17',
+                ],
+
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

@@ -22,8 +22,8 @@ class TmgirocekRepository
 
         if (filled($search)) {
             $query->where(function ($q) use ($search) {
-                $q->where('i_pay_cekbg', 'like', "%{$search}%")
-                    ->orWhere('e_emp_appr', 'like', "%{$search}%");
+                $q->whereLike('i_pay_cekbg', "%{$search}%")
+                    ->orWhereLike('e_emp_appr', "%{$search}%");
             });
         }
 

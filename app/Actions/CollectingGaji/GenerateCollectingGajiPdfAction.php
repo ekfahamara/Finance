@@ -170,7 +170,7 @@ final class GenerateCollectingGajiPdfAction
             ->setPaper('a4', 'portrait')
             ->output();
 
-        return [
+        return [   
             'judul' => $judul,
             'judulLines' => $judulLines,
             'info' => $info,

@@ -48,9 +48,11 @@
         <div class="flex flex-wrap items-center justify-center gap-3">
 
             <x-filament::button
-                color="gray"
+                color="primary"
+                outlined
                 icon="heroicon-o-printer"
                 wire:click="print"
+                class="h-9 justify-center !bg-primary-50 dark:bg-primary-950"
                 type="button"
                 :disabled="empty($rincianGaji)"
             >

@@ -17,18 +17,18 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->name(),
-            'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
+            'n_gaji_admname' => fake()->name(),
+            'i_gaji_admemail' => fake()->unique()->safeEmail(),
+            'd_gaji_emailverif' => now(),
+            'c_gaji_admpswd' => static::$password ??= Hash::make('password'),
+            'd_gaji_retoken' => Str::random(10),
         ];
     }
 
     public function unverified(): static
     {
         return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+            'd_gaji_emailverif' => null,
         ]);
     }
 }

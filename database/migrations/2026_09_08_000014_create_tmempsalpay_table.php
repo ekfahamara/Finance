@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -36,12 +37,32 @@ return new class extends Migration
             $table->index('c_emp_payloc');
             $table->index('i_inv_gaji');
             $table->index('c_org_id');
-
-            $table->unique(
-                ['d_proc_gaji', 'c_bank_gaji', 'c_emp_payloc', 'c_org_cur', 'c_cost', 'i_inv_gaji'],
-                'ux_tmempsalpay_1'
-            );
         });
+
+        $this->createUniqueIndex();
+    }
+
+    /**
+     * MySQL menganggap NULL selalu berbeda di unique index, Oracle tidak.
+     * Di Oracle, baris dengan c_cost NULL dikeluarkan dari index supaya
+     * perilakunya sama dengan MySQL.
+     */
+    private function createUniqueIndex(): void
+    {
+        $columns = ['d_proc_gaji', 'c_bank_gaji', 'c_emp_payloc', 'c_org_cur', 'c_cost', 'i_inv_gaji'];
+
+        if (DB::getDriverName() !== 'oracle') {
+            Schema::table('tmempsalpay', fn (Blueprint $table) => $table->unique($columns, 'ux_tmempsalpay_1'));
+
+            return;
+        }
+
+        $expressions = implode(', ', array_map(
+            fn (string $column): string => "CASE WHEN c_cost IS NOT NULL THEN {$column} END",
+            $columns,
+        ));
+
+        DB::statement("CREATE UNIQUE INDEX ux_tmempsalpay_1 ON tmempsalpay ({$expressions})");
     }
 
     public function down(): void

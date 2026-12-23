@@ -6,7 +6,7 @@
 @source '../../../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../../../storage/framework/views/*.php';
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
@@ -15,8 +15,46 @@
     border-inline-end: 1px solid rgb(0 0 0 / 0.08);
 }
 
+/* .fi-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    background-color: var(--primary-600) !important;
+}
+
+.fi-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn .fi-sidebar-item-label,
+.fi-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon {
+    color: #fff !important; */
+/* } */
+
 .fi-topbar {
+    background-color: var(--primary-600);
     border-bottom: 1px solid rgb(0 0 0 / 0.08);
+}
+
+.fi-topbar .fi-logo,
+.fi-topbar-page-title,
+.fi-topbar .text-gray-600,
+.fi-topbar .fi-icon {
+    color: #fff !important;
+}
+
+.fi-fo-field-wrp-label {
+    white-space: nowrap;
+}
+
+.fi-theme-switcher-btn,
+.fi-theme-switcher-btn.fi-active {
+    color: var(--primary-600) !important;
+}
+
+.fi-dropdown-panel .fi-dropdown-header .fi-icon,
+.fi-dropdown-panel .fi-dropdown-list-item > .fi-icon {
+    color: var(--color-gray-400) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+}
+
+.dark .fi-dropdown-panel .fi-dropdown-header .fi-icon,
+.dark .fi-dropdown-panel .fi-dropdown-list-item > .fi-icon {
+    color: var(--color-gray-500) !important;
 }
 
 /* Sembunyikan judul asli di badan konten karena sudah dipindah ke topbar */

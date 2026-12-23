@@ -10,12 +10,13 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
+        // Hanya untuk database lokal/tes. Di Oracle PTDI akun diisi di TMGAJIADM oleh tim.
         User::query()->firstOrCreate(
-            ['email' => 'admin@admin.com'],
+            ['i_gaji_admemail' => 'admin@admin.com'],
             [
-                'name' => 'Administrator',
-                'password' => Hash::make('password'),
-                'email_verified_at' => now(),
+                'n_gaji_admname' => 'Administrator',
+                'c_gaji_admpswd' => Hash::make('password'),
+                'd_gaji_emailverif' => now(),
             ]
         );
     }

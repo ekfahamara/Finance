@@ -8,15 +8,19 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->timestamp('email_verified_at')->nullable();
-            $table->string('password');
-            $table->rememberToken();
-            $table->timestamps();
-        });
+        // Akun login (skema DBADMSI di Oracle PTDI; di server tabel sudah ada).
+        if (! Schema::hasTable('tmgajiadm')) {
+            Schema::create('tmgajiadm', function (Blueprint $table) {
+                $table->id('i_gaji_adm');
+                $table->string('n_gaji_admname', 100);
+                $table->string('i_gaji_admemail', 100)->unique();
+                $table->string('c_gaji_admpswd', 100);
+                $table->timestamp('d_gaji_emailverif')->nullable();
+                $table->string('d_gaji_retoken', 100)->nullable();
+                $table->dateTime('d_entry')->nullable();
+                $table->dateTime('d_update')->nullable();
+            });
+        }
 
         Schema::create('password_reset_tokens', function (Blueprint $table) {
             $table->string('email')->primary();
@@ -36,7 +40,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('users');
+        Schema::dropIfExists('tmgajiadm');
         Schema::dropIfExists('password_reset_tokens');
         Schema::dropIfExists('sessions');
     }

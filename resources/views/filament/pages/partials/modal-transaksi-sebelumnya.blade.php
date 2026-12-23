@@ -6,7 +6,7 @@
     <x-slot name="trigger">
         <x-filament::button
             type="button"
-            color="info"
+            color="primary"
             icon="heroicon-o-clock"
         >
             Muat Transaksi Sebelumnya

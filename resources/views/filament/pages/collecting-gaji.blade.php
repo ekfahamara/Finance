@@ -1,10 +1,10 @@
 <x-filament-panels::page>
     <div class="rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10">
         <div class="p-6">
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,1fr)_64px]">
                 {{-- 1. Tanggal Proses Gaji --}}
                 <div>
-                    <label class="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <label class="mb-1 flex items-center whitespace-nowrap text-sm font-medium text-gray-700 dark:text-gray-300">
                         Tanggal Proses Gaji <span class="text-red-500">*</span>
                     </label>
 
@@ -205,37 +205,37 @@
                 <thead>
                     <tr>
                         <th
-                            class="sticky top-0 z-20 w-14 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-center text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                            class="sticky top-0 z-20 w-14 border-b border-primary-200 bg-primary-600 px-3 py-3.5 text-center text-sm font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">
                             No
                         </th>
 
                         <th
-                            class="sticky top-0 z-20 w-14 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-center text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                            class="sticky top-0 z-20 w-14 border-b border-primary-200 bg-primary-600 px-3 py-3.5 text-center text-sm font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">
                             Ri
                         </th>
 
                         <th
-                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-left text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                            class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-3 py-3.5 text-left text-sm font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">
                             Kode dan Nama Cost Center
                         </th>
 
                         <th
-                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-left text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                            class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-3 py-3.5 text-left text-sm font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">
                             Lok.
                         </th>
 
                         <th
-                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-right text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                            class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-3 py-3.5 text-right text-sm font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">
                             Besar Gaji
                         </th>
 
                         <th
-                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-right text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                            class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-3 py-3.5 text-right text-sm font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">
                             Pihak Lain
                         </th>
 
                         <th
-                            class="sticky top-0 z-20 border-b border-gray-200 bg-gray-100 px-3 py-3.5 text-right text-sm font-semibold text-gray-950 shadow-sm dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                            class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-3 py-3.5 text-right text-sm font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">
                             Yang Bersangkutan
                         </th>
                     </tr>
@@ -280,34 +280,34 @@
                     @empty
                         <tr>
                             <td colspan="7" class="px-3 py-10">
-                                <x-filament::empty-state icon="heroicon-o-document-text" heading="Belum Ada Data"
+                                <x-filament::empty-state icon="heroicon-o-document-text" icon-color="gray" heading="Belum Ada Data" heading-color="gray"
                                     description="Pilih Tanggal Proses Gaji untuk menampilkan rekap Cost Center. Saring lebih lanjut dengan No. Bukti Gaji, Bank/Kas, atau Lokasi." />
                             </td>
                         </tr>
                     @endforelse
                 </tbody>
-
+      
                 {{-- TOTAL --}}
                 @if (count($rekapCostCenter) > 0)
                     <tfoot>
                         <tr class="border-t border-gray-200 bg-gray-200 dark:border-white/10 dark:bg-white/20">
                             <td colspan="4"
-                                class="px-3 py-3 text-right text-sm font-semibold text-gray-950 dark:text-white">
+                                class="sticky bottom-0 z-10 border-t border-gray-200 bg-gray-200 px-3 py-3 text-center text-sm font-semibold text-gray-950 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-gray-800 dark:text-white">
                                 TOTAL
                             </td>
 
                             <td
-                                class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
+                                class="sticky bottom-0 z-10 border-t border-gray-200 bg-gray-200 px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-gray-800 dark:text-white">
                                 {{ number_format($this->sumRekap('besar_gaji'), 0, ',', '.') }}
                             </td>
 
                             <td
-                                class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
+                                class="sticky bottom-0 z-10 border-t border-gray-200 bg-gray-200 px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-gray-800 dark:text-white">
                                 {{ number_format($this->sumRekap('pihak_lain'), 0, ',', '.') }}
                             </td>
 
                             <td
-                                class="px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 dark:text-white">
+                                class="sticky bottom-0 z-10 border-t border-gray-200 bg-gray-200 px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-gray-800 dark:text-white">
                                 {{ number_format($this->sumRekap('yang_bersangkutan'), 0, ',', '.') }}
                             </td>
                         </tr>
@@ -319,15 +319,25 @@
 
     {{-- Jumlah Gaji Non-Corporate --}}
     <div class="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
-        <x-filament::button color="info" icon="heroicon-m-building-office-2" wire:click="jumlahGajiNonCorporate"
-            class="justify-center">
+        <x-filament::button
+            color="primary"
+            icon="heroicon-m-building-office-2"
+            wire:click="jumlahGajiNonCorporate"
+            class="justify-center !bg-primary-500 !text-white hover:!bg-primary-300 hover:!text-primary-950"
+        >
             Jumlah Gaji Non Corporate
         </x-filament::button>
     </div>
 
     {{-- 13-18. Tombol Aksi --}}
-    <div class="mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
-        <x-filament::button color="primary" icon="heroicon-m-printer" wire:click="print" class="justify-center">
+    <div class="mt-6 grid grid-cols-2 gap-3 items-center justify-center sm:flex sm:flex-wrap ">
+        <x-filament::button
+            color="primary"
+            outlined
+            icon="heroicon-m-printer"
+            wire:click="print"
+            class="h-9 justify-center !bg-primary-50 dark:bg-primary-950"
+        >
             Print
         </x-filament::button>
 
@@ -336,7 +346,7 @@
             Insert
         </x-filament::button>
 
-        <x-filament::button color="warning" icon="heroicon-m-pencil-square" wire:click="update" :disabled="!$dataLoaded || !$dataSudahAda"
+        <x-filament::button color="primary" icon="heroicon-m-pencil-square" wire:click="update" :disabled="!$dataLoaded || !$dataSudahAda"
             class="justify-center">
             Update
         </x-filament::button>
@@ -347,7 +357,7 @@
             Delete
         </x-filament::button>
 
-        <x-filament::button color="gray" icon="heroicon-m-x-circle" wire:click="cancel" class="justify-center">
+        <x-filament::button color="warning" icon="heroicon-o-arrow-uturn-left" wire:click="cancel" class="justify-center">
             Cancel
         </x-filament::button>
 

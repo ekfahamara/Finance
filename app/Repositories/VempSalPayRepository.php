@@ -20,7 +20,6 @@ class VempSalPayRepository
         return VempSalPay::query()
             ->whereDate('d_proc_gaji', $tanggalProsesGaji)
             ->whereNotNull('i_jour')
-            ->where('i_jour', '<>', '')
             ->distinct()
             ->orderBy('i_jour')
             ->pluck('i_jour')
@@ -42,7 +41,6 @@ class VempSalPayRepository
         return VempSalPay::query()
             ->whereDate('d_proc_gaji', $tanggalProsesGaji)
             ->whereNotNull('c_bank_gaji')
-            ->where('c_bank_gaji', '<>', '')
             ->distinct()
             ->orderBy('c_bank_gaji')
             ->pluck('c_bank_gaji')
@@ -64,7 +62,6 @@ class VempSalPayRepository
         return VempSalPay::query()
             ->whereDate('d_proc_gaji', $tanggalProsesGaji)
             ->whereNotNull('c_emp_payloc')
-            ->where('c_emp_payloc', '<>', '')
             ->distinct()
             ->orderBy('c_emp_payloc')
             ->pluck('c_emp_payloc')
@@ -199,7 +196,7 @@ class VempSalPayRepository
                 'COALESCE(b.n_org, a.c_org_cur) AS nama_unit_organisasi'
             )
             ->selectRaw(
-                "CONCAT(a.c_org_cur, ' - ', COALESCE(b.n_org, a.c_org_cur)) AS cost_center"
+                "CONCAT(CONCAT(a.c_org_cur, ' - '), COALESCE(b.n_org, a.c_org_cur)) AS cost_center"
             )
             ->selectRaw(
                 'a.c_emp_payloc AS lokasi'
@@ -208,7 +205,7 @@ class VempSalPayRepository
                 'SUM(a.v_emp_tunjgaji) AS besar_gaji'
             )
             ->selectRaw(
-                'SUM(a.v_emp_potgaji) AS pihak_lain'
+                 'SUM(a.v_emp_potgaji) AS pihak_lain'
             )
             ->when(
                 $grupkanBank,

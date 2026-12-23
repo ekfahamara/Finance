@@ -62,7 +62,7 @@ class VempSalPayEmpRepository
             ->selectRaw(
                 'SUM(a.v_emp_tunjgaji) - SUM(a.v_emp_potgaji) AS yang_bersangkutan'
             )
-            ->where(
+            ->whereDate(
                 'a.d_proc_gaji',
                 $tanggalProsesGaji
             )
@@ -113,7 +113,7 @@ class VempSalPayEmpRepository
             ->selectRaw(
                 'SUM(a.v_emp_tunjgaji) - SUM(a.v_emp_potgaji) AS yang_bersangkutan'
             )
-            ->where(
+            ->whereDate(
                 'a.d_proc_gaji',
                 $tanggalProsesGaji
             )

@@ -398,15 +398,46 @@ it('truncates the saved finish date when a new row overlaps its tail', function 
         ->and($result['updated'])->toBe(1)
         ->and($result['catatan'])->not->toBeEmpty();
 
-    expect($result['catatan'][0])->toContain('tanggal akhir diubah menjadi 30-11-2026');
+    expect($result['catatan'][0])->toContain('tanggal akhir diubah menjadi 01-11-2026');
 
     $rows = Tmemppl::query()->where('c_type', 'GAJI')->orderBy('d_start')->get();
 
     expect($rows)->toHaveCount(2);
     expect($rows[0]->d_start->format('Y-m-d'))->toBe('2026-10-28');
-    expect($rows[0]->d_finish->format('Y-m-d'))->toBe('2026-11-30');
+    expect($rows[0]->d_finish->format('Y-m-d'))->toBe('2026-11-01');
     expect($rows[1]->d_start->format('Y-m-d'))->toBe('2026-12-01');
     expect($rows[1]->d_finish->format('Y-m-d'))->toBe('2028-10-28');
+});
+
+it('updates overlap dates when saved fixed-width values contain Oracle padding', function () {
+    DB::table('tmemppl')->insert([
+        'i_emp' => 'EMP001',
+        'n_emp_pl' => str_pad('PL TEST', 100),
+        'c_org_cur' => 'CF0000',
+        'i_acct_pl' => str_pad('1234567890', 20),
+        'n_bank_pl' => str_pad('BCA', 3),
+        'c_type' => str_pad('GAJI', 10),
+        'v_emp_prdpay' => 1500000,
+        'd_start' => '2018-08-21',
+        'd_finish' => '2023-09-21',
+    ]);
+
+    $result = app(Pp10Service::class)->applyChanges(['i_emp' => 'EMP001'], [
+        pp10BentrokRow([
+            'i_acct_pl' => '1234567891',
+            'd_start' => '2018-10-03',
+            'd_finish' => '2023-09-21',
+        ]),
+    ], [], [], 0, [], true);
+
+    expect($result['inserted'])->toBe(1)
+        ->and($result['updated'])->toBe(1);
+
+    $tanggalAkhir = DB::table('tmemppl')
+        ->whereRaw('TRIM(i_acct_pl) = ?', ['1234567890'])
+        ->value('d_finish');
+
+    expect(substr((string) $tanggalAkhir, 0, 10))->toBe('2018-09-03');
 });
 
 it('truncates the saved start date when a new row overlaps its head', function () {
@@ -459,7 +490,7 @@ it('leaves adjacent ranges and different types untouched', function () {
     expect($gaji[0]->d_finish->format('Y-m-d'))->toBe('2026-06-30');
 });
 
-it('flags a containing saved row as nonaktif without changing its dates', function () {
+it('closes a containing saved period before the new row', function () {
     $service = app(Pp10Service::class);
 
     $original = pp10BentrokRow();
@@ -472,13 +503,13 @@ it('flags a containing saved row as nonaktif without changing its dates', functi
         ]),
     ], []);
 
-    expect($result['updated'])->toBe(0)
-        ->and($result['nonaktif'])->toBe([Pp10Service::snapshotKey($original)])
+    expect($result['updated'])->toBe(1)
+        ->and($result['nonaktif'])->toBe([])
         ->and($result['catatan'])->not->toBeEmpty();
 
     $lama = Tmemppl::query()->where('d_start', '2026-01-01')->first();
 
-    expect($lama->d_finish->format('Y-m-d'))->toBe('2026-12-31');
+    expect($lama->d_finish->format('Y-m-d'))->toBe('2026-02-01');
 });
 
 it('flags a saved row as nonaktif when a new row fully covers it', function () {
@@ -497,7 +528,7 @@ it('flags a saved row as nonaktif when a new row fully covers it', function () {
     expect($result['updated'])->toBe(0)
         ->and($result['nonaktif'])->toBe([Pp10Service::snapshotKey($original)]);
 
-    $lama = Tmemppl::query()->where('d_start', '2026-03-01')->first();
+    $lama = Tmemppl::query()->whereDate('d_start', '2026-03-01')->first();
 
     expect($lama->d_finish->format('Y-m-d'))->toBe('2026-06-30');
 });
@@ -579,7 +610,7 @@ it('skips rows that are already marked nonaktif', function () {
     expect($rows[0]->d_finish->format('Y-m-d'))->toBe('2026-12-31');
 });
 
-it('discards a date edit when the edited row ends up nonaktif', function () {
+it('keeps a date edit when the row can be closed before a new period', function () {
     $service = app(Pp10Service::class);
 
     $original = pp10BentrokRow([
@@ -599,11 +630,12 @@ it('discards a date edit when the edited row ends up nonaktif', function () {
         'd_finish' => '2026-12-31',
     ]]);
 
-    expect($result['updated'])->toBe(0)
+    expect($result['updated'])->toBe(2)
         ->and($result['inserted'])->toBe(1)
-        ->and($result['nonaktif'])->toBe([Pp10Service::snapshotKey($original)]);
+        ->and($result['nonaktif'])->toBe([]);
 
-    $lama = Tmemppl::query()->where('d_start', '2026-06-01')->first();
+    $lama = Tmemppl::query()->whereDate('d_start', '2026-02-01')->first();
 
-    expect($lama->d_finish->format('Y-m-d'))->toBe('2026-12-31');
+    expect($lama->d_start->format('Y-m-d'))->toBe('2026-02-01');
+    expect($lama->d_finish->format('Y-m-d'))->toBe('2026-02-01');
 });

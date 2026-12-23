@@ -175,6 +175,55 @@ it('loads saved data and locks the form on a known nik', function () {
         ->assertSet('gridRows.1.c_type', 'THR');
 });
 
+it('marks expired saved rows as gray and prevents deleting them', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 12:00:00'));
+    app(Pp10Service::class)->createRows(pp10Header(), [
+        pp10Row('GAJI', 1500000, ['d_finish' => '2026-12-21']),
+    ]);
+
+    $component = Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->assertDontSee('Status')
+        ->assertDontSee('Kedaluwarsa')
+        ->assertSeeHtml('bg-gray-100/80')
+        ->assertSeeHtml('disabled')
+        ->call('hapusBaris', index: 0)
+        ->assertCount('gridRows', 1)
+        ->assertSet('barisDihapus', []);
+
+    expect(Tmemppl::query()->count())->toBe(1);
+});
+
+it('keeps a row active through its finish date', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 12:00:00'));
+    app(Pp10Service::class)->createRows(pp10Header(), [
+        pp10Row('GAJI', 1500000, ['d_finish' => '2026-12-22']),
+    ]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->call('hapusBaris', index: 0)
+        ->assertCount('gridRows', 1)
+        ->assertSet('barisDihapus.0.c_type', 'GAJI');
+});
+
+it('ignores date edits to expired saved rows', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-22 12:00:00'));
+    app(Pp10Service::class)->createRows(pp10Header(), [
+        pp10Row('GAJI', 1500000, ['d_finish' => '2026-12-21']),
+    ]);
+
+    Livewire::test(Pp10::class)
+        ->set('data.i_emp', 'EMP001')
+        ->set('gridRows.0.d_start', '2026-01-02')
+        ->call('ok')
+        ->assertSet('gridRows.0.d_start', '2026-01-01');
+
+    $row = Tmemppl::query()->first();
+
+    expect($row->d_start->format('Y-m-d'))->toBe('2026-01-01');
+});
+
 it('notifies instead of saving on ok when locked without changes', function () {
     app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
 
@@ -403,12 +452,12 @@ it('truncates a saved period when a new row uses the same finish date', function
 
     expect($rows)->toHaveCount(2);
     expect($rows[0]->d_start->format('Y-m-d'))->toBe('2026-10-28');
-    expect($rows[0]->d_finish->format('Y-m-d'))->toBe('2026-11-30');
+    expect($rows[0]->d_finish->format('Y-m-d'))->toBe('2026-11-01');
     expect($rows[1]->d_start->format('Y-m-d'))->toBe('2026-12-01');
     expect($rows[1]->d_finish->format('Y-m-d'))->toBe('2028-10-28');
 });
 
-it('marks a containing saved row as nonaktif and keeps the marker after reload', function () {
+it('closes a containing saved period before the new row and keeps it active', function () {
     app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
 
     $component = Livewire::test(Pp10::class)
@@ -421,19 +470,20 @@ it('marks a containing saved row as nonaktif and keeps the marker after reload',
         ->call('ok');
 
     $component
-        ->assertSee('NONAKTIF')
-        ->assertSet('barisNonaktif', [Pp10Service::snapshotKey(pp10Row())]);
+        ->assertDontSee('NONAKTIF')
+        ->assertSet('barisNonaktif', []);
 
     $lama = Tmemppl::query()->where('d_start', '2026-01-01')->first();
 
-    expect($lama->d_finish->format('Y-m-d'))->toBe('2026-12-31');
+    expect($lama->d_finish->format('Y-m-d'))->toBe('2026-02-01');
 
     $component
         ->set('data.i_emp', 'emp001')
-        ->assertSee('NONAKTIF');
+        ->assertDontSee('NONAKTIF');
 });
 
 it('deletes a nonaktif row and clears its marker', function () {
+    $this->travelTo(\Illuminate\Support\Carbon::parse('2026-01-01 12:00:00'));
     app(Pp10Service::class)->createRows(pp10Header(), [pp10Row()]);
 
     $component = Livewire::test(Pp10::class)

@@ -39,6 +39,16 @@ class Pp10Service
     }
 
     /**
+     * @param  array<string, mixed>  $row
+     */
+    public static function isExpired(array $row): bool
+    {
+        $tanggalAkhir = substr(trim((string) ($row['d_finish'] ?? '')), 0, 10);
+
+        return $tanggalAkhir !== '' && $tanggalAkhir < now()->toDateString();
+    }
+
+    /**
      * @return array<int, string>
      */
     protected function tipeValid(): array
@@ -103,9 +113,21 @@ class Pp10Service
 
         return DB::transaction(function () use ($header, $rows, $nomorAwal) {
             $count = 0;
+            $nik = (string) ($header['i_emp'] ?? '');
 
             foreach ($rows as $index => $row) {
                 $this->validateGridRow($row, $nomorAwal + $index + 1);
+            }
+
+            usort($rows, fn ($a, $b) => strcmp((string) $a['d_start'], (string) $b['d_start']));
+
+            foreach ($rows as $row) {
+                $hasil = $this->resolveOverlaps($nik, [$row], [], [], [], false);
+
+                foreach ($hasil['tanggalUpdates'] as $item) {
+                    $this->updateTanggal($nik, $item);
+                }
+
                 $this->createRow($header + $row);
                 $count++;
             }
@@ -118,19 +140,20 @@ class Pp10Service
      * Terapkan perubahan pada data tersimpan milik satu NIK:
      * perbarui tanggal, hapus baris yang ditandai, lalu simpan baris baru
      * (satu transaksi). Bentrok tanggal antarbaris dengan tipe yang sama
-     * diselesaikan otomatis: bentrok sebagian memotong baris tersimpan,
-     * containment menandai baris tersimpan sebagai nonaktif.
+     * diselesaikan otomatis dengan mengakhiri periode sebelumnya satu bulan
+     * sebelum periode baru dimulai.
      *
      * @param  array<string, mixed>  $header
      * @param  array<int, array<string, mixed>>  $newRows
      * @param  array<int, array<string, mixed>>  $deletedRows
      * @param  array<int, array{original: array<string, mixed>, d_start: mixed, d_finish: mixed}>  $tanggalUpdates
      * @param  array<int, string>  $nonaktif  key snapshot baris tersimpan yang sudah nonaktif
+     * @param  bool  $reconcileExisting  perbaiki bentrok antarriwayat yang sudah tersimpan
      * @return array{inserted: int, deleted: int, updated: int, catatan: array<int, string>, nonaktif: array<int, string>}
      */
-    public function applyChanges(array $header, array $newRows, array $deletedRows, array $tanggalUpdates = [], int $nomorAwal = 0, array $nonaktif = []): array
+    public function applyChanges(array $header, array $newRows, array $deletedRows, array $tanggalUpdates = [], int $nomorAwal = 0, array $nonaktif = [], bool $reconcileExisting = false): array
     {
-        return DB::transaction(function () use ($header, $newRows, $deletedRows, $tanggalUpdates, $nomorAwal, $nonaktif) {
+        return DB::transaction(function () use ($header, $newRows, $deletedRows, $tanggalUpdates, $nomorAwal, $nonaktif, $reconcileExisting) {
             $nik = (string) ($header['i_emp'] ?? '');
 
             foreach ($tanggalUpdates as $index => $item) {
@@ -143,7 +166,20 @@ class Pp10Service
                 );
             }
 
-            $hasil = $this->resolveOverlaps($nik, $newRows, $deletedRows, $tanggalUpdates, $nonaktif);
+            foreach ($newRows as $index => $row) {
+                $this->validateGridRow($row, $nomorAwal + $index + 1);
+            }
+
+            usort($newRows, fn ($a, $b) => strcmp((string) $a['d_start'], (string) $b['d_start']));
+
+            $hasil = $this->resolveOverlaps(
+                $nik,
+                [],
+                $deletedRows,
+                $tanggalUpdates,
+                $nonaktif,
+                $reconcileExisting,
+            );
 
             $deleted = 0;
 
@@ -154,34 +190,67 @@ class Pp10Service
             $updated = 0;
 
             foreach ($hasil['tanggalUpdates'] as $item) {
-                $updated += $this->tmempplRepo->updateTanggalBySnapshot(
-                    $nik,
-                    $item['original'],
-                    $item['d_start'],
-                    $item['d_finish'],
-                );
+                $updated += $this->updateTanggal($nik, $item);
             }
 
-            $inserted = $newRows === []
-                ? 0
-                : $this->createRows($header, $newRows, $nomorAwal);
+            $inserted = 0;
+            $catatan = $hasil['catatan'];
+            $nonaktifBaru = $hasil['nonaktif'];
+
+            foreach ($newRows as $row) {
+                $penyesuaian = $this->resolveOverlaps(
+                    $nik,
+                    [$row],
+                    [],
+                    [],
+                    $reconcileExisting ? [] : $nonaktif,
+                    $reconcileExisting,
+                );
+
+                foreach ($penyesuaian['tanggalUpdates'] as $item) {
+                    $updated += $this->updateTanggal($nik, $item);
+                }
+
+                $this->createRow($header + $row);
+                $inserted++;
+                $catatan = array_merge($catatan, $penyesuaian['catatan']);
+                $nonaktifBaru = array_merge($nonaktifBaru, $penyesuaian['nonaktif']);
+            }
 
             return [
                 'inserted' => $inserted,
                 'deleted' => $deleted,
                 'updated' => $updated,
-                'catatan' => $hasil['catatan'],
-                'nonaktif' => $hasil['nonaktif'],
+                'catatan' => $catatan,
+                'nonaktif' => array_values(array_unique($nonaktifBaru)),
             ];
         });
     }
 
     /**
+     * @param  array{original: array<string, mixed>, d_start: mixed, d_finish: mixed}  $item
+     */
+    protected function updateTanggal(string $nik, array $item): int
+    {
+        $updated = $this->tmempplRepo->updateTanggalBySnapshot(
+            $nik,
+            $item['original'],
+            $item['d_start'],
+            $item['d_finish'],
+        );
+
+        if ($updated === 0) {
+            throw new RuntimeException('Baris PP10 yang akan diperbarui tidak ditemukan. Muat ulang data, lalu coba lagi.');
+        }
+
+        return $updated;
+    }
+
+    /**
      * Deteksi bentrok rentang tanggal antarbaris dengan c_type yang sama
      * milik satu NIK. Baris baru (atau baris tersimpan yang tanggalnya
-     * diedit) selalu menang atas baris tersimpan lain:
-     * - bentrok sebagian  : d_start/d_finish baris tersimpan dipotong;
-     * - containment       : baris tersimpan ditandai nonaktif (tanggal tetap).
+     * diedit) menang atas baris tersimpan lain; riwayat yang saling tumpang
+     * tindih tanpa perubahan baru dapat dirapikan saat diminta.
      *
      * @param  array<int, array<string, mixed>>  $newRows
      * @param  array<int, array<string, mixed>>  $deletedRows
@@ -195,6 +264,7 @@ class Pp10Service
         array $deletedRows,
         array $tanggalUpdates,
         array $nonaktif,
+        bool $reconcileExisting,
     ): array {
         $kosong = ['tanggalUpdates' => [], 'nonaktif' => [], 'catatan' => []];
 
@@ -207,7 +277,7 @@ class Pp10Service
             $deletedRows
         );
 
-        $nonaktifKeys = array_values(array_unique($nonaktif));
+        $nonaktifKeys = $reconcileExisting ? [] : array_values(array_unique($nonaktif));
 
         /** @var array<string, array{original: array<string, mixed>, d_start: string, d_finish: string, diedit: bool}> $tersimpan */
         $tersimpan = [];
@@ -277,9 +347,38 @@ class Pp10Service
                 continue;
             }
 
+            $previousKey = null;
+
+            if ($menang['key'] === null) {
+                foreach ($tersimpan as $key => $item) {
+                    if ($item['original']['c_type'] !== $menang['c_type']) {
+                        continue;
+                    }
+
+                    $start = self::tanggal($item['d_start']);
+
+                    $previousStart = $previousKey === null
+                        ? null
+                        : self::tanggal($tersimpan[$previousKey]['d_start']);
+
+                    if ($start && $start->lessThan($menangMulai)
+                        && ($previousStart === null || $start->greaterThan($previousStart))) {
+                        $previousKey = $key;
+                    }
+                }
+            }
+
             foreach ($tersimpan as $key => &$kalah) {
                 if ($key === $menang['key'] || $kalah['original']['c_type'] !== $menang['c_type']) {
                     continue;
+                }
+
+                if ($menang['key'] === null && $previousKey !== null && $key !== $previousKey) {
+                    $candidateStart = self::tanggal($kalah['d_start']);
+
+                    if ($candidateStart && $candidateStart->lessThan($menangMulai)) {
+                        continue;
+                    }
                 }
 
                 if (in_array($key, $nonaktifBaru, true)) {
@@ -293,13 +392,54 @@ class Pp10Service
                     continue;
                 }
 
+                if ($menang['key'] === null && $key === $previousKey) {
+                    if ($kalahAkhir->lessThan($menangMulai)) {
+                        continue;
+                    }
+
+                    $akhirLama = $kalah['d_finish'];
+                    $akhirBaru = $menangMulai->copy()->subMonthNoOverflow()->toDateString();
+
+                    if ($akhirBaru < $kalahMulai->toDateString()) {
+                        throw new RuntimeException(sprintf(
+                            'Periode %s sebelumnya terlalu singkat untuk ditutup satu bulan sebelum %s.',
+                            $menang['c_type'],
+                            self::formatTanggal($menang['d_start']),
+                        ));
+                    }
+
+                    if ($akhirBaru !== $akhirLama) {
+                        $kalah['d_finish'] = $akhirBaru;
+                        $catatan[] = sprintf(
+                            '%s %s s.d. %s: tanggal akhir diubah menjadi %s sebelum periode baru mulai %s.',
+                            $kalah['original']['c_type'],
+                            self::formatTanggal($kalah['d_start']),
+                            self::formatTanggal($akhirLama),
+                            self::formatTanggal($akhirBaru),
+                            self::formatTanggal($menang['d_start']),
+                        );
+                    }
+
+                    continue;
+                }
+
                 if (! self::beririsan($menangMulai, $menangAkhir, $kalahMulai, $kalahAkhir)) {
                     continue;
                 }
 
-                if ($menangMulai->greaterThan($kalahMulai) && $menangAkhir->greaterThanOrEqualTo($kalahAkhir)) {
+                if ($menangMulai->greaterThan($kalahMulai)) {
                     $akhirLama = $kalah['d_finish'];
-                    $kalah['d_finish'] = $menangMulai->copy()->subDay()->toDateString();
+                    $akhirBaru = $menangMulai->copy()->subMonthNoOverflow()->toDateString();
+
+                    if ($akhirBaru < $kalahMulai->toDateString()) {
+                        throw new RuntimeException(sprintf(
+                            'Periode %s sebelumnya terlalu singkat untuk ditutup satu bulan sebelum %s.',
+                            $menang['c_type'],
+                            self::formatTanggal($menang['d_start']),
+                        ));
+                    }
+
+                    $kalah['d_finish'] = $akhirBaru;
 
                     $catatan[] = sprintf(
                         '%s %s s.d. %s: tanggal akhir diubah menjadi %s (duplikat dengan %s %s s.d. %s).',
@@ -346,6 +486,58 @@ class Pp10Service
                 );
             }
             unset($kalah);
+        }
+
+        if ($reconcileExisting) {
+            $byType = [];
+
+            foreach ($tersimpan as $key => $item) {
+                $byType[(string) ($item['original']['c_type'] ?? '')][$key] = $item;
+            }
+
+            foreach ($byType as $items) {
+                uasort($items, fn ($a, $b) => [$a['d_start'], $a['d_finish']] <=> [$b['d_start'], $b['d_finish']]);
+                $items = array_keys($items);
+
+                for ($i = 1, $count = count($items); $i < $count; $i++) {
+                    $olderKey = $items[$i - 1];
+                    $newerKey = $items[$i];
+                    $olderStart = self::tanggal($tersimpan[$olderKey]['d_start']);
+                    $olderEnd = self::tanggal($tersimpan[$olderKey]['d_finish']);
+                    $newerStart = self::tanggal($tersimpan[$newerKey]['d_start']);
+
+                    if (! $olderStart || ! $olderEnd || ! $newerStart
+                        || ! self::beririsan($olderStart, $olderEnd, $newerStart, $newerStart)) {
+                        continue;
+                    }
+
+                    $akhirLama = $tersimpan[$olderKey]['d_finish'];
+                    $akhirBaru = $newerStart->copy()->subMonthNoOverflow()->toDateString();
+
+                    if ($akhirBaru < $olderStart->toDateString()) {
+                        $nonaktifBaru[] = $olderKey;
+                        $catatan[] = sprintf(
+                            '%s %s s.d. %s: ditandai nonaktif karena tidak dapat ditutup satu bulan sebelum periode mulai %s.',
+                            $tersimpan[$olderKey]['original']['c_type'],
+                            self::formatTanggal($tersimpan[$olderKey]['d_start']),
+                            self::formatTanggal($akhirLama),
+                            self::formatTanggal($tersimpan[$newerKey]['d_start']),
+                        );
+
+                        continue;
+                    }
+
+                    $tersimpan[$olderKey]['d_finish'] = $akhirBaru;
+                    $catatan[] = sprintf(
+                        '%s %s s.d. %s: tanggal akhir diubah menjadi %s karena tumpang tindih dengan riwayat mulai %s.',
+                        $tersimpan[$olderKey]['original']['c_type'],
+                        self::formatTanggal($tersimpan[$olderKey]['d_start']),
+                        self::formatTanggal($akhirLama),
+                        self::formatTanggal($akhirBaru),
+                        self::formatTanggal($tersimpan[$newerKey]['d_start']),
+                    );
+                }
+            }
         }
 
         $updates = [];
@@ -477,14 +669,14 @@ class Pp10Service
             'n_emp_pl' => (string) ($row->nama_pl ?? ''),
             'n_bank_pl' => (string) ($row->bank ?? ''),
             'i_acct_pl' => (string) ($row->no_rekening ?? ''),
-            'c_type' => (string) ($row->tipe ?? ''),
+            'c_type' => strtoupper(trim((string) ($row->tipe ?? ''))),
             'v_emp_prdpay' => (float) ($row->nilai ?? 0),
             'd_start' => $row->tgl_mulai instanceof \DateTimeInterface
                 ? $row->tgl_mulai->format('Y-m-d')
-                : ($row->tgl_mulai ? (string) $row->tgl_mulai : null),
+                : ($row->tgl_mulai ? substr((string) $row->tgl_mulai, 0, 10) : null),
             'd_finish' => $row->tgl_selesai instanceof \DateTimeInterface
                 ? $row->tgl_selesai->format('Y-m-d')
-                : ($row->tgl_selesai ? (string) $row->tgl_selesai : null),
+                : ($row->tgl_selesai ? substr((string) $row->tgl_selesai, 0, 10) : null),
         ];
     }
 

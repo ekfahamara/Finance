@@ -12,7 +12,7 @@ return new class extends Migration
             $table->integer('i_id_contr');
             $table->char('c_org_contr', 6);
             $table->string('i_contr');
-            $table->string('i_contr_ref');
+            $table->string('i_contr_ref')->nullable();
             $table->string('n_contr_proj');
 
             $table->timestamps();

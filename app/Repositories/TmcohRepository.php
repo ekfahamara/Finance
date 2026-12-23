@@ -29,9 +29,9 @@ class TmcohRepository
 
         if (filled($search)) {
             $query->where(function ($q) use ($search) {
-                $q->where('a.i_bank_acct', 'like', "%{$search}%")
-                    ->orWhere('b.n_bank', 'like', "%{$search}%")
-                    ->orWhere('a.c_bank', 'like', "%{$search}%");
+                $q->whereLike('a.i_bank_acct', "%{$search}%")
+                    ->orWhereLike('b.n_bank', "%{$search}%")
+                    ->orWhereLike('a.c_bank', "%{$search}%");
             });
         }
 

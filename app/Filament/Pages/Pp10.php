@@ -11,6 +11,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Auth;
 use Throwable;
 use UnitEnum;
 
@@ -133,6 +134,18 @@ class Pp10 extends Page implements HasForms
         // Baris tersimpan: catat snapshot ASLI (bukan nilai grid yang mungkin
         // sudah diedit tanggalnya) untuk dihapus saat OK.
         if ($this->nikTerkunci && $index < $this->barisTersimpan) {
+            $row = $this->gridRows[$index] ?? [];
+
+            if (Pp10Service::isExpired($row)) {
+                Notification::make()
+                    ->title('Baris tidak dapat dihapus')
+                    ->body('Periode baris ini sudah berakhir.')
+                    ->warning()
+                    ->send();
+
+                return;
+            }
+
             $this->barisDihapus[] = $this->barisAwal[$index] ?? $this->gridRows[$index];
             array_splice($this->barisAwal, $index, 1);
             $this->barisTersimpan--;
@@ -230,14 +243,14 @@ class Pp10 extends Page implements HasForms
      *
      * @param  array<int, string>  $baru
      */
-    protected function simpanHasilNonaktif(string $nik, array $baru): void
+    protected function simpanHasilNonaktif(string $nik, array $baru, bool $replace = false): void
     {
         $dihapus = array_map(
             fn ($row) => Pp10Service::snapshotKey($row),
             $this->barisDihapus
         );
 
-        $keys = array_merge($this->barisNonaktif, $baru);
+        $keys = $replace ? $baru : array_merge($this->barisNonaktif, $baru);
         $keys = array_values(array_diff(array_unique($keys), $dihapus));
 
         $this->simpanSessionNonaktif($nik, $keys);
@@ -276,7 +289,7 @@ class Pp10 extends Page implements HasForms
                             TextInput::make('i_emp')
                                 ->label('NIK Karyawan')
                                 ->required()
-                                ->maxLength(10)
+                                ->maxLength(6)
                                 ->live(onBlur: true)
                                 ->columnSpan(3),
 
@@ -311,6 +324,7 @@ class Pp10 extends Page implements HasForms
 
                 // Deteksi perubahan tanggal pada baris tersimpan.
                 $perubahanTanggal = [];
+                $tanggalKedaluwarsaDiubah = false;
 
                 for ($i = 0; $i < $this->barisTersimpan; $i++) {
                     $awal = $this->barisAwal[$i] ?? null;
@@ -321,6 +335,17 @@ class Pp10 extends Page implements HasForms
 
                     $now = $this->gridRows[$i] ?? [];
 
+                    if (Pp10Service::isExpired($awal)) {
+                        if (($awal['d_start'] ?? null) != ($now['d_start'] ?? null)
+                            || ($awal['d_finish'] ?? null) != ($now['d_finish'] ?? null)) {
+                            $this->gridRows[$i]['d_start'] = $awal['d_start'] ?? null;
+                            $this->gridRows[$i]['d_finish'] = $awal['d_finish'] ?? null;
+                            $tanggalKedaluwarsaDiubah = true;
+                        }
+
+                        continue;
+                    }
+
                     if (($awal['d_start'] ?? null) != ($now['d_start'] ?? null)
                         || ($awal['d_finish'] ?? null) != ($now['d_finish'] ?? null)) {
                         $perubahanTanggal[] = [
@@ -330,16 +355,7 @@ class Pp10 extends Page implements HasForms
                         ];
                     }
                 }
-
-                if (empty($barisBaru) && empty($this->barisDihapus) && empty($perubahanTanggal)) {
-                    Notification::make()
-                        ->title('Data tidak dirubah.')
-                        ->warning()
-                        ->send();
-
-                    return;
-                }
-
+         
                 $result = app(Pp10Service::class)->applyChanges(
                     $header,
                     $barisBaru,
@@ -347,9 +363,10 @@ class Pp10 extends Page implements HasForms
                     $perubahanTanggal,
                     $this->barisTersimpan,
                     $this->barisNonaktif,
+                    reconcileExisting: true,
                 );
 
-                $this->simpanHasilNonaktif((string) $header['i_emp'], $result['nonaktif']);
+                $this->simpanHasilNonaktif((string) $header['i_emp'], $result['nonaktif'], replace: true);
 
                 // Muat ulang NIK yang sama: seluruh baris tampil terkunci,
                 // siap menambah baris baru lagi.
@@ -363,11 +380,36 @@ class Pp10 extends Page implements HasForms
                         ->send();
                 }
 
+                if ($result['inserted'] === 0 && $result['deleted'] === 0 && $result['updated'] === 0) {
+                    if ($tanggalKedaluwarsaDiubah) {
+                        Notification::make()
+                            ->title('Perubahan diabaikan')
+                            ->body('Tanggal pada baris yang sudah kedaluwarsa tidak dapat diubah.')
+                            ->warning()
+                            ->send();
+                    }
+
+                    Notification::make()
+                        ->title('Data tidak dirubah.')
+                        ->warning()
+                        ->send();
+
+                    return;
+                }
+
                 Notification::make()
                     ->title('Data PP10 berhasil disimpan')
                     ->body("{$result['inserted']} baris tersimpan, {$result['deleted']} baris dihapus, {$result['updated']} baris diperbarui.")
                     ->success()
                     ->send();
+
+                if ($tanggalKedaluwarsaDiubah) {
+                    Notification::make()
+                        ->title('Perubahan diabaikan')
+                        ->body('Tanggal pada baris yang sudah kedaluwarsa tidak dapat diubah.')
+                        ->warning()
+                        ->send();
+                }
 
                 return;
             }
