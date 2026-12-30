@@ -42,16 +42,38 @@ it('initializes with default sequence and values', function () {
         ->assertSet('data.no_bukti_media_prefix', 'KU0000')
         ->assertSet('data.rek_no', 'TERLAMPIR')
         ->assertSet('data.rek_val', 'IDR')
+        ->assertSet('data.pj_kode', '')
+        ->assertSet('data.pj_nama', '')
         ->assertSet('data.cara_pembayaran', 'TRF');
+});
+
+it('loads responsible person name from master when NIK is entered', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->set('data.pj_kode', '130008')
+        ->assertSet('data.pj_nama', 'BAGIAN PEMBAYARAN GAJI (CASHOUT)');
 });
 
 it('loads rincian gaji when bukti gaji is selected', function () {
     Livewire::test(PembayaranGaji::class)
         ->call('pilihBuktiGaji', '2026-05-31', 'BCA', 'BANK CENTRAL ASIA TBK')
         ->assertSet('data.tgl_proses', '2026-05-31')
+        ->assertSet('data.uraian_pembayaran', 'Pembayaran Gaji Karyawan Mei 2026')
         ->assertSet('data.bank_kode', 'BCA')
         ->assertSet('data.bank_nama', 'BANK CENTRAL ASIA TBK')
         ->assertCount('rincianGaji', 1);
+});
+
+it('updates the default payment description when the process date changes', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->set('data.tgl_proses', '2026-06-30')
+        ->assertSet('data.uraian_pembayaran', 'Pembayaran Gaji Karyawan Juni 2026');
+});
+
+it('preserves a manually entered payment description when the process date changes', function () {
+    Livewire::test(PembayaranGaji::class)
+        ->set('data.uraian_pembayaran', 'Pembayaran khusus')
+        ->set('data.tgl_proses', '2026-06-30')
+        ->assertSet('data.uraian_pembayaran', 'Pembayaran khusus');
 });
 
 it('updates form fields through modal selection handlers', function () {

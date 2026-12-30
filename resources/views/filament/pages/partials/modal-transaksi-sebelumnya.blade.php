@@ -21,25 +21,56 @@
         Pilih transaksi yang ingin dimuat atau diperbarui.
     </x-slot>
 
-    <div class="space-y-4">
-        <div class="w-full">
+    <div class="font-sans">
+        <div class="sticky top-0 z-20 mb-2 flex items-center justify-end gap-2 bg-white py-1 dark:bg-gray-900">
             <input
-                type="text"
+                type="search"
                 wire:model.live.debounce.300ms="searchTransaksiSebelumnya"
+                wire:keydown.enter.prevent="cariTransaksiSebelumnya"
                 placeholder="Cari nomor bukti atau uraian pembayaran..."
                 autocomplete="off"
-                class="block h-10 w-full rounded-lg border border-gray-300 px-4 text-sm shadow-sm placeholder:text-gray-400 focus:border-primary-500 focus:ring-1 focus:ring-primary-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                aria-label="Cari nomor bukti atau uraian pembayaran"
+                class="h-9 w-64 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-950 shadow-sm placeholder:text-gray-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
             />
+            <x-filament::button
+                type="button"
+                size="sm"
+                icon="heroicon-o-magnifying-glass"
+                class="h-9"
+                wire:click="cariTransaksiSebelumnya"
+            >
+                Cari
+            </x-filament::button>
+            <x-filament::button
+                type="button"
+                size="sm"
+                icon="heroicon-o-x-mark"
+                color="gray"
+                class="h-9"
+                wire:click="$set('searchTransaksiSebelumnya', '')"
+            >
+                Reset
+            </x-filament::button>
+            <x-filament::button
+                type="button"
+                size="sm"
+                icon="heroicon-o-arrow-path"
+                color="gray"
+                class="h-9"
+                wire:click="$refresh"
+            >
+                Refresh
+            </x-filament::button>
         </div>
 
-        <div class="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-            <table class="w-full text-left text-sm">
-                <thead class="bg-gray-100 dark:bg-gray-800">
+        <div class="max-h-96 overflow-auto rounded-lg border border-gray-200 dark:border-gray-700">
+            <table class="w-full border-separate border-spacing-0 text-left text-sm">
+                <thead>
                     <tr>
-                        <th class="px-4 py-3">No. Bukti</th>
-                        <th class="px-4 py-3">Tanggal</th>
-                        <th class="px-4 py-3">Uraian Pembayaran</th>
-                        <th class="px-4 py-3 text-center">Aksi</th>
+                        <th class="sticky top-0 z-10 border-b border-primary-700 bg-primary-600 px-4 py-3 text-white shadow-sm dark:border-primary-800 dark:bg-primary-950">No. Bukti</th>
+                        <th class="sticky top-0 z-10 border-b border-primary-700 bg-primary-600 px-4 py-3 text-white shadow-sm dark:border-primary-800 dark:bg-primary-950">Tanggal</th>
+                        <th class="sticky top-0 z-10 border-b border-primary-700 bg-primary-600 px-4 py-3 text-white shadow-sm dark:border-primary-800 dark:bg-primary-950">Uraian Pembayaran</th>
+                        <th class="sticky top-0 z-10 border-b border-primary-700 bg-primary-600 px-4 py-3 text-center text-white shadow-sm dark:border-primary-800 dark:bg-primary-950">Aksi</th>
                     </tr>
                 </thead>
 
@@ -67,7 +98,7 @@
                                 <x-filament::button
                                     type="button"
                                     size="sm"
-                                    color="warning"
+                                    color="primary"
                                     wire:click="muatTransaksiLama('{{ $transaksi->i_inv_payrecpt }}')"
                                     wire:loading.attr="disabled"
                                     wire:target="muatTransaksiLama"

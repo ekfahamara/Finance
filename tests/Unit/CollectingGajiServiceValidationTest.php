@@ -17,13 +17,13 @@ test('isTanggalProsesValid hanya menerima YYYY-MM-DD kalender valid', function (
 });
 
 test('validateInsert menolak sesuai urutan guard', function () {
-    expect($this->service->validateInsert(false, [['x' => 1]], false))
+    expect($this->service->validateInsert(false, '5100', false))
         ->toBe(['title' => 'Pilih Tanggal Proses Gaji terlebih dahulu sebelum Insert.', 'body' => null])
-        ->and($this->service->validateInsert(true, [], false))
-        ->toBe(['title' => 'Tidak ada data rekap untuk filter saat ini sehingga tidak ada yang di-insert.', 'body' => null])
-        ->and($this->service->validateInsert(true, [['x' => 1]], true))
-        ->toBe(['title' => 'Data untuk filter ini sudah ada di TMEMPSALPAY.', 'body' => 'Gunakan Update untuk data yang sudah ada.'])
-        ->and($this->service->validateInsert(true, [['x' => 1]], false))
+        ->and($this->service->validateInsert(true, null, false))
+        ->toBe(['title' => 'Pilih COA terlebih dahulu sebelum Insert.', 'body' => null])
+        ->and($this->service->validateInsert(true, '5100', true))
+        ->toBe(['title' => 'Data untuk tanggal dan COA ini sudah ada di TMEMPSALPAY.', 'body' => 'Gunakan Update untuk data yang sudah ada.'])
+        ->and($this->service->validateInsert(true, '5100', false))
         ->toBeNull();
 });
 

@@ -58,10 +58,11 @@
                     <x-filament::input.wrapper>
                         <x-filament::input.select wire:model.live="bankFilter">
                             <option value="">- Semua -</option>
-                            <option value="BCA">BCA</option>
-                            <option value="BNI">BNI</option>
-                            <option value="BRI">BRI</option>
-                            <option value="MANDIRI">MANDIRI</option>
+                            @foreach ($this->bankOptions as $bank)
+                                <option value="{{ $bank->c_bank_gaji }}">
+                                    {{ $bank->c_bank_gaji }} - {{ $bank->n_bank }}
+                                </option>
+                            @endforeach
                         </x-filament::input.select>
                     </x-filament::input.wrapper>
                 </div>

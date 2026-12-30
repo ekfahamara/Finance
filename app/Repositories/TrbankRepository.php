@@ -19,6 +19,7 @@ class TrbankRepository
             $query->where(function ($q) use ($search) {
                 $q->whereLike('c_bank', "%{$search}%")
                     ->orWhereLike('n_bank', "%{$search}%")
+                    ->orWhereLike('n_bank_branch', "%{$search}%")
                     ->orWhereLike('n_city', "%{$search}%");
             });
         }

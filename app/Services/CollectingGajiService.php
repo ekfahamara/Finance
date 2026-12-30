@@ -428,33 +428,20 @@ final class CollectingGajiService
         return trim((string) ($master->e_cost ?? $kode)) ?: $kode;
     }
 
-    /**
-     * @param  array<int, string>|null  $daftarEselon
-     */
     public function insertCollectingGaji(
         string $tanggalProsesGaji,
-        string $nomorBukti,
-        string $bankKas,
-        string $lokasi,
+        string $coa,
         string $iUser,
-        ?array $daftarEselon = null,
     ): int {
-        // Pola LIKE disamakan dengan tampilan agar guard dan baris
-        // yang di-insert konsisten dengan rekap yang terlihat.
-        $polaBukti = $this->nomorBuktiPattern($nomorBukti) ?? $nomorBukti;
-
         if (
             $this->tmemSalPayRepo
-                ->existsForFilter(
+                ->existsForPeriodAndCoa(
                     tanggalProsesGaji: $tanggalProsesGaji,
-                    bankKas: $bankKas,
-                    lokasi: $lokasi,
-                    nomorBukti: $polaBukti,
-                    daftarEselon: $daftarEselon,
+                    coa: $coa,
                 )
         ) {
             throw new \RuntimeException(
-                'Data untuk filter ini sudah pernah di-collecting. Gunakan Update.'
+                'Data untuk tanggal dan COA ini sudah pernah di-collecting. Gunakan Update.'
             );
         }
 
@@ -463,9 +450,7 @@ final class CollectingGajiService
         $jumlahBaris = $this->tmemSalPayRepo
             ->insertFromVempSalPay(
                 periodeGaji: $tanggalProsesGaji,
-                nomorBuktiGaji: $polaBukti,
-                bankGaji: $bankKas,
-                lokasiBayar: $lokasi,
+                coa: $coa,
                 iUser: $iUser,
             );
 
@@ -475,11 +460,19 @@ final class CollectingGajiService
          */
         if ($jumlahBaris === 0) {
             throw new \RuntimeException(
-                'Tidak ada baris VEMPSALPAY yang cocok dengan filter ini sehingga tidak ada yang di-insert.'
+                'Tidak ada baris VEMPSALPAY yang cocok dengan tanggal dan COA ini sehingga tidak ada yang di-insert.'
             );
         }
 
         return $jumlahBaris;
+    }
+
+    public function hasCollectingGajiForCoa(
+        string $tanggalProsesGaji,
+        string $coa,
+    ): bool {
+        return $this->tmemSalPayRepo
+            ->existsForPeriodAndCoa($tanggalProsesGaji, $coa);
     }
 
     /**
@@ -1112,8 +1105,8 @@ final class CollectingGajiService
      */
     public function validateInsert(
         bool $dataLoaded,
-        array $rekapCostCenter,
-        bool $dataSudahAda,
+        ?string $coa,
+        bool $dataUntukCoaSudahAda,
     ): ?array {
         if (! $dataLoaded) {
             return [
@@ -1122,16 +1115,16 @@ final class CollectingGajiService
             ];
         }
 
-        if ($rekapCostCenter === []) {
+        if (blank($coa)) {
             return [
-                'title' => 'Tidak ada data rekap untuk filter saat ini sehingga tidak ada yang di-insert.',
+                'title' => 'Pilih COA terlebih dahulu sebelum Insert.',
                 'body' => null,
             ];
         }
 
-        if ($dataSudahAda) {
+        if ($dataUntukCoaSudahAda) {
             return [
-                'title' => 'Data untuk filter ini sudah ada di TMEMPSALPAY.',
+                'title' => 'Data untuk tanggal dan COA ini sudah ada di TMEMPSALPAY.',
                 'body' => 'Gunakan Update untuk data yang sudah ada.',
             ];
         }

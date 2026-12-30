@@ -10,9 +10,8 @@ return new class extends Migration
     {
         Schema::create('trpaymentseq', function (Blueprint $table) {
             $table->char('c_org_id', 2);
-            $table->char('c_genseq', 15);
+            $table->char('c_genseq', 6);
             $table->unsignedInteger('i_genseq')->default(0);
-            $table->timestamps();
 
             $table->unique(['c_org_id', 'c_genseq'], 'ux_trpaymentseq_org_seq');
         });

@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Models\Trbankgaji;
 use App\Services\PembayaranGajiService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -121,6 +122,14 @@ class ListBuktiGaji extends Component
                 'jumlah' => (float) $row->jumlah,
             ];
         });
+    }
+
+    public function getBankOptionsProperty(): Collection
+    {
+        return Trbankgaji::query()
+            ->select(['c_bank_gaji', 'n_bank'])
+            ->orderBy('c_bank_gaji')
+            ->get();
     }
 
     public function getRecordsProperty(): LengthAwarePaginator

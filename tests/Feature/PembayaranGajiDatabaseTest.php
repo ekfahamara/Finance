@@ -5,14 +5,18 @@ use App\Models\TmCashoutItem;
 use App\Models\Tmempsalpay;
 use App\Models\Trbank;
 use App\Models\Trbankgaji;
+use App\Models\Trorg;
 use App\Models\Trorgid;
 use App\Models\Trpaymentseq;
 use App\Models\Vempsalpaylist;
+use App\Repositories\TmempSalPayRepository;
+use App\Repositories\TrpaymentseqRepository;
 use App\Services\PembayaranGajiService;
 use Database\Seeders\PembayaranGajiSeeder;
 use Database\Seeders\TrbankgajiSeeder;
 use Database\Seeders\TrorgidSeeder;
 use Database\Seeders\VempsalpaylistSeeder;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 
@@ -33,6 +37,31 @@ it('creates all pembayaran gaji tables successfully', function () {
     expect(Schema::hasTable('vempsalpaylist'))->toBeTrue();
     expect(Schema::hasTable('trorg'))->toBeTrue();
     expect(Schema::hasTable('tmempsalpay'))->toBeTrue();
+});
+
+it('creates a payment sequence without timestamp columns', function () {
+    $noBukti = app(TrpaymentseqRepository::class)
+        ->generateNextNoBukti('2026-12-30', 'CO', 'BB');
+
+    expect($noBukti)->toBe('BB-2612-00001')
+        ->and(Schema::hasColumn('trpaymentseq', 'created_at'))->toBeFalse()
+        ->and(Trpaymentseq::query()->where('c_genseq', 'BB2612')->value('i_genseq'))->toBe(1);
+});
+
+it('increments the sequence for the selected month only', function () {
+    Trpaymentseq::query()->insert([
+        ['c_org_id' => 'CO', 'c_genseq' => 'BB2604', 'i_genseq' => 43],
+        ['c_org_id' => 'CO', 'c_genseq' => 'BB2605', 'i_genseq' => 14],
+    ]);
+
+    $repository = app(TrpaymentseqRepository::class);
+    $preview = $repository->getNextSequence('2026-05-31', 'CO', 'BB');
+    $noBukti = $repository->generateNextNoBukti('2026-05-31', 'CO', 'BB');
+
+    expect($preview)->toBe('BB-2605-00015')
+        ->and($noBukti)->toBe('BB-2605-00015')
+        ->and(Trpaymentseq::query()->where('c_genseq', 'BB2605')->value('i_genseq'))->toBe(15)
+        ->and(Trpaymentseq::query()->where('c_genseq', 'BB2604')->value('i_genseq'))->toBe(43);
 });
 
 it('ensures no pembayaran gaji tables have an id column', function () {
@@ -59,12 +88,73 @@ it('ensures no pembayaran gaji tables have an id column', function () {
     }
 });
 
+it('does not multiply salary totals when organization lookup rows are duplicated', function () {
+    Schema::table('trorg', function (Blueprint $table) {
+        $table->dropUnique(['c_org_cur']);
+    });
+
+    Trorg::query()->insert([
+        ['c_org_cur' => 'DUP01', 'n_org' => 'Nama Lama'],
+        ['c_org_cur' => 'DUP01', 'n_org' => 'Nama Baru'],
+        ['c_org_cur' => 'DUP02', 'n_org' => 'Unit Tunggal'],
+        ['c_org_cur' => 'DUP02', 'n_org' => 'Unit Tunggal'],
+        ['c_org_cur' => 'DUP03', 'n_org' => 'Divisi Detail Part Manufacturing '],
+        ['c_org_cur' => 'DUP03', 'n_org' => 'DIVISI DETAIL PART MANUFACTURING'],
+    ]);
+
+    Tmempsalpay::query()->insert([
+        [
+            'd_proc_gaji' => '2026-05-31',
+            'c_org_cur' => 'DUP01',
+            'i_inv_gaji' => 'INV-DUP01',
+            'c_bank_gaji' => 'BBD',
+            'c_emp_payloc' => '01',
+            'c_cost' => '50A',
+            'v_emp_tunjgaji' => 1000,
+            'v_emp_potgaji' => 100,
+        ],
+        [
+            'd_proc_gaji' => '2026-05-31',
+            'c_org_cur' => 'DUP02',
+            'i_inv_gaji' => 'INV-DUP02',
+            'c_bank_gaji' => 'BBD',
+            'c_emp_payloc' => '01',
+            'c_cost' => '50A',
+            'v_emp_tunjgaji' => 2000,
+            'v_emp_potgaji' => 200,
+        ],
+        [
+            'd_proc_gaji' => '2026-05-31',
+            'c_org_cur' => 'DUP03',
+            'i_inv_gaji' => 'INV-DUP03',
+            'c_bank_gaji' => 'BBD',
+            'c_emp_payloc' => '01',
+            'c_cost' => '50A',
+            'v_emp_tunjgaji' => 3000,
+            'v_emp_potgaji' => 300,
+        ],
+    ]);
+
+    $rows = app(TmempSalPayRepository::class)
+        ->getRincianGaji('2026-05-31', 'BBD')
+        ->keyBy('unit_org');
+
+    expect($rows)->toHaveCount(3)
+        ->and($rows['DUP01']->nama_unit)->toBe('DUP01')
+        ->and((float) $rows['DUP01']->besar_gaji)->toBe(1000.0)
+        ->and($rows['DUP02']->nama_unit)->toBe('Unit Tunggal')
+        ->and((float) $rows['DUP02']->besar_gaji)->toBe(2000.0)
+        ->and(strtoupper(trim($rows['DUP03']->nama_unit)))
+        ->toBe('DIVISI DETAIL PART MANUFACTURING')
+        ->and((float) $rows['DUP03']->besar_gaji)->toBe(3000.0);
+});
+
 it('seeds master and reference data for pembayaran gaji', function () {
     $this->seed(PembayaranGajiSeeder::class);
 
     expect(Trbank::query()->count())->toBeGreaterThanOrEqual(4);
     expect(Trbank::query()->where('c_bank', 'BCA')->exists())->toBeTrue();
-    expect(Trpaymentseq::query()->where('c_genseq', 'BB-202605')->exists())->toBeTrue();
+    expect(Trpaymentseq::query()->where('c_genseq', 'BB2605')->exists())->toBeTrue();
     expect(Trbankgaji::query()->where('c_bank_gaji', 'BNI')->exists())->toBeTrue();
     expect(Vempsalpaylist::query()->count())->toBe(800);
 });

@@ -4,22 +4,19 @@
             <x-filament::icon icon="heroicon-o-table-cells" class="h-5 w-5 text-primary-600" />
             Rincian Gaji (Rekap per Unit Organisasi)
         </h3>
-        <span class="text-xs text-gray-500 dark:text-gray-400">
-            FD Komponen No. 10 & 11
-        </span>
     </div>
 
-    <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-            <thead class="bg-primary-600 text-white">
+    <div class="max-h-[420px] overflow-x-auto overflow-y-auto">
+        <table class="w-full min-w-[860px] border-separate border-spacing-0 font-sans text-sm">
+            <thead>
                 <tr>
-                    <th class="px-4 py-3 text-left font-semibold">No.</th>
-                    <th class="px-4 py-3 text-left font-semibold">Unit Org.</th>
-                    <th class="px-4 py-3 text-left font-semibold">Nama Unit Organisasi</th>
-                    <th class="px-4 py-3 text-left font-semibold">Via</th>
-                    <th class="px-4 py-3 text-right font-semibold">Besar Gaji (IDR)</th>
-                    <th class="px-4 py-3 text-right font-semibold">Potongan / PL (IDR)</th>
-                    <th class="px-4 py-3 text-right font-semibold">Jumlah Dibayar (IDR)</th>
+                    <th class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-4 py-3 text-left font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">No.</th>
+                    <th class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-4 py-3 text-left font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">Unit Org.</th>
+                    <th class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-4 py-3 text-left font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">Nama Unit Organisasi</th>
+                    <th class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-4 py-3 text-left font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">Via</th>
+                    <th class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-4 py-3 text-right font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">Besar Gaji (IDR)</th>
+                    <th class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-4 py-3 text-right font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">Potongan / PL (IDR)</th>
+                    <th class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-4 py-3 text-right font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">Jumlah Dibayar (IDR)</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-gray-100 dark:divide-white/5">
@@ -30,10 +27,10 @@
                         $jumlahDibayar = (float) ($row['jumlah_dibayar'] ?? ($besarGaji - $potongan));
                     @endphp
                     <tr class="hover:bg-gray-50 dark:hover:bg-white/5 transition-colors">
-                        <td class="px-4 py-3 font-mono text-gray-500">{{ $i + 1 }}</td>
-                        <td class="px-4 py-3 font-mono font-medium">{{ $row['unit_org'] ?? '-' }}</td>
+                        <td class="px-4 py-3 text-gray-500">{{ $i + 1 }}</td>
+                        <td class="px-4 py-3 font-medium">{{ $row['unit_org'] ?? '-' }}</td>
                         <td class="px-4 py-3">{{ $row['nama_unit'] ?? '-' }}</td>
-                        <td class="px-4 py-3 font-mono">{{ $row['via'] ?? '-' }}</td>
+                        <td class="px-4 py-3">{{ $row['via'] ?? '-' }}</td>
                         <td class="px-4 py-3 text-right tabular-nums">{{ number_format($besarGaji, 2, ',', '.') }}</td>
                         <td class="px-4 py-3 text-right tabular-nums text-red-600 dark:text-red-400">{{ number_format($potongan, 2, ',', '.') }}</td>
                         <td class="px-4 py-3 text-right tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">{{ number_format($jumlahDibayar, 2, ',', '.') }}</td>
@@ -52,17 +49,17 @@
             </tbody>
             @if (!empty($rincianGaji))
                 <tfoot>
-                    <tr class="border-t-2 border-primary-500 bg-primary-50/50 dark:bg-primary-950/20 font-bold text-gray-900 dark:text-white">
-                        <td colspan="4" class="px-4 py-3 text-right text-primary-600 dark:text-primary-400 uppercase tracking-wider text-xs">
+                    <tr class="font-bold text-gray-900 dark:text-white">
+                        <td colspan="4" class="sticky bottom-0 z-10 border-t-2 border-primary-500 bg-gray-200 px-4 py-3 text-right text-xs uppercase tracking-wider text-primary-600 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-primary-800 dark:bg-gray-800 dark:text-primary-400">
                             Total Jumlah Pembayaran :
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums">
+                        <td class="sticky bottom-0 z-10 border-t-2 border-primary-500 bg-gray-200 px-4 py-3 text-right tabular-nums shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-primary-800 dark:bg-gray-800">
                             {{ number_format(collect($rincianGaji)->sum(fn ($r) => (float) ($r['besar_gaji'] ?? 0)), 2, ',', '.') }}
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums text-red-600 dark:text-red-400">
+                        <td class="sticky bottom-0 z-10 border-t-2 border-primary-500 bg-gray-200 px-4 py-3 text-right tabular-nums text-red-600 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-primary-800 dark:bg-gray-800 dark:text-red-400">
                             {{ number_format(collect($rincianGaji)->sum(fn ($r) => (float) ($r['potongan'] ?? 0)), 2, ',', '.') }}
                         </td>
-                        <td class="px-4 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400 text-base">
+                        <td class="sticky bottom-0 z-10 border-t-2 border-primary-500 bg-gray-200 px-4 py-3 text-right text-base tabular-nums text-emerald-600 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-primary-800 dark:bg-gray-800 dark:text-emerald-400">
                             {{ number_format($this->jumlahPembayaran, 2, ',', '.') }}
                         </td>
                     </tr>

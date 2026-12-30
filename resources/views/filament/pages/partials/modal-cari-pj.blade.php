@@ -1,6 +1,6 @@
-<div class="overflow-x-auto max-h-96">
+<div class="max-h-96 overflow-x-auto font-sans">
     <table class="w-full text-sm border border-gray-200 dark:border-white/10">
-        <thead class="bg-gray-100 dark:bg-white/5 text-gray-700 dark:text-gray-300">
+        <thead class="bg-primary-600 text-white dark:bg-primary-950">
             <tr>
                 <th class="px-3 py-2 text-left">NIK / Kode</th>
                 <th class="px-3 py-2 text-left">Nama Penanggung Jawab</th>
@@ -10,7 +10,7 @@
         <tbody class="divide-y divide-gray-100 dark:divide-white/5">
             @forelse ($pjs as $pj)
                 <tr class="hover:bg-gray-50 dark:hover:bg-white/5">
-                    <td class="px-3 py-2 font-mono font-semibold">{{ $pj->i_emp_own1 }}</td>
+                    <td class="px-3 py-2 font-semibold">{{ $pj->i_emp_own1 }}</td>
                     <td class="px-3 py-2">{{ $pj->n_emp_own1 }}</td>
                     <td class="px-3 py-2 text-center">
                         <x-filament::button

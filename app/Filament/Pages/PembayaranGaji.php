@@ -3,7 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Actions\PembayaranGaji\GeneratePembayaranGajiPdfAction;
+use App\Models\Tmowner;
 use App\Models\Trbank;
+use App\Models\Trbankgaji;
 use App\Models\Trpay;
 use App\Models\User;
 use App\Services\PembayaranGajiService;
@@ -20,6 +22,7 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Schemas\Components\View;
+use Illuminate\Support\Carbon;
 use Livewire\Attributes\On;
 use Throwable;
 use UnitEnum;
@@ -46,6 +49,14 @@ class PembayaranGaji extends Page implements HasForms
     public ?array $data = [];
 
     public array $rincianGaji = [];
+
+    public string $searchPon = '';
+
+    public string $searchRekeningBayar = '';
+
+    public string $searchBankTujuan = '';
+
+    public bool $uraianPembayaranDefault = true;
 
     public bool $showPrintModal = false;
 
@@ -108,6 +119,7 @@ class PembayaranGaji extends Page implements HasForms
         $this->rincianGaji = [];
         $this->showPrintModal = false;
         $this->showFormNotaTransferModal = false;
+        $this->uraianPembayaranDefault = true;
         $this->daftarOperatorFormNotaTransfer = [];
         $this->daftarOriginatorFormNotaTransfer = [];
 
@@ -129,8 +141,8 @@ class PembayaranGaji extends Page implements HasForms
             'rek_bayar_nama' => '',
             'no_giro_cek' => '',
             'cara_pembayaran' => 'TRF',
-            'pj_kode' => '130008',
-            'pj_nama' => 'BAGIAN PEMBAYARAN GAJI (CASHOUT)',
+            'pj_kode' => '',
+            'pj_nama' => '',
             'rek_no' => 'TERLAMPIR',
             'rek_val' => 'IDR',
             'bank_tujuan' => '',
@@ -141,9 +153,11 @@ class PembayaranGaji extends Page implements HasForms
     #[On('bukti-gaji-selected')]
     public function pilihBuktiGaji(string $tglGaji, string $bankKode, string $bankNama): void
     {
+        $tglGaji = Carbon::parse($tglGaji)->toDateString();
         $service = app(PembayaranGajiService::class);
 
         $this->data['tgl_proses'] = $tglGaji;
+        $this->sinkronkanUraianPembayaranDefault($tglGaji);
         $this->data['bank_kode'] = $bankKode;
         $this->data['bank_nama'] = $bankNama;
 
@@ -181,6 +195,29 @@ class PembayaranGaji extends Page implements HasForms
         }
     }
 
+    public function updatedDataTglProses(?string $value): void
+    {
+        $this->sinkronkanUraianPembayaranDefault($value);
+    }
+
+    public function updatedDataUraianPembayaran(?string $value): void
+    {
+        $this->uraianPembayaranDefault = false;
+    }
+
+    private function sinkronkanUraianPembayaranDefault(?string $tglProses): void
+    {
+        if (! $this->uraianPembayaranDefault) {
+            return;
+        }
+
+        $this->data['uraian_pembayaran'] = filled($tglProses)
+            ? 'Pembayaran Gaji Karyawan '.Carbon::parse($tglProses)
+                ->locale('id')
+                ->translatedFormat('F Y')
+            : 'Pembayaran Gaji Karyawan';
+    }
+
     public function updatedDataCaraPembayaran(?string $value): void
     {
         $tanggal = $this->data['tgl_bukti_media'] ?? null;
@@ -199,9 +236,27 @@ class PembayaranGaji extends Page implements HasForms
     public function updatedDataBankKode(?string $value): void
     {
         if (filled($value)) {
-            $bank = Trbank::query()->where('c_bank', $value)->first();
+            $bank = Trbankgaji::query()->where('c_bank_gaji', $value)->first();
             $this->data['bank_nama'] = $bank ? $bank->n_bank : $value;
         }
+    }
+
+    public function updatedDataPjKode(?string $value): void
+    {
+        $this->data['pj_nama'] = $this->namaPenanggungJawab($value);
+    }
+
+    private function namaPenanggungJawab(?string $kode): string
+    {
+        if (blank($kode)) {
+            return '';
+        }
+
+        return (string) (Tmowner::query()
+            ->where('c_trans', 'TRS')
+            ->where('c_org_id', 'CO')
+            ->where('i_emp_own1', $kode)
+            ->value('n_emp_own1') ?? '');
     }
 
     public function getJumlahPembayaranProperty(): float
@@ -239,6 +294,21 @@ class PembayaranGaji extends Page implements HasForms
 
         $this->unmountAction();
         Notification::make()->title('Project PON terpilih')->success()->send();
+    }
+
+    public function cariProjectPon(): void
+    {
+        $this->searchPon = trim($this->searchPon);
+    }
+
+    public function cariRekeningBayar(): void
+    {
+        $this->searchRekeningBayar = trim($this->searchRekeningBayar);
+    }
+
+    public function cariDaftarBankTujuan(): void
+    {
+        $this->searchBankTujuan = trim($this->searchBankTujuan);
     }
 
     public function pilihRekBayar(
@@ -329,6 +399,7 @@ class PembayaranGaji extends Page implements HasForms
                                             ->label('Tgl Proses')
                                             ->displayFormat('d-m-Y')
                                             ->columnSpan(2)
+                                            ->live()
                                             ->suffixAction(
                                                 Action::make('cariBukti')
                                                     ->icon('heroicon-o-magnifying-glass')
@@ -342,7 +413,7 @@ class PembayaranGaji extends Page implements HasForms
                                         Select::make('bank_kode')
                                             ->label('Pembayaran Via')
                                             ->columnSpan(2)
-                                            ->options(fn () => Trbank::query()->pluck('c_bank', 'c_bank')->all())
+                                            ->options(fn () => Trbankgaji::query()->pluck('c_bank_gaji', 'c_bank_gaji')->all())
                                             ->live(),
 
                                         TextInput::make('bank_nama')
@@ -419,12 +490,10 @@ class PembayaranGaji extends Page implements HasForms
                                                     ->modalHeading('Daftar Project Order Number (PON)')
                                                     ->modalWidth('3xl')
                                                     ->modalContent(fn () => view('filament.pages.partials.modal-cari-pon', [
-                                                        'pons' => $service->getLookupPon(),
+                                                        'pons' => $service->getLookupPon($this->searchPon),
                                                     ]))
                                                     ->modalSubmitAction(false)
-                                                    ->modalCancelAction(
-                                                        Action::make('tutup')->label('Tutup')->color('gray')
-                                                    ),
+                                                    ->modalCancelActionLabel('Tutup'),
                                             ),
                                     ]),
 
@@ -442,10 +511,10 @@ class PembayaranGaji extends Page implements HasForms
                                                     ->modalHeading('Daftar Rekening Sumber Kas/Bank')
                                                     ->modalWidth('3xl')
                                                     ->modalContent(fn () => view('filament.pages.partials.modal-cari-rek-bayar', [
-                                                        'rekenings' => $service->getLookupRekeningBayar(),
+                                                        'rekenings' => $service->getLookupRekeningBayar($this->searchRekeningBayar),
                                                     ]))
                                                     ->modalSubmitAction(false)
-                                                    ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                                    ->modalCancelActionLabel('Tutup'),
                                             ),
                                     ]),
 
@@ -460,7 +529,7 @@ class PembayaranGaji extends Page implements HasForms
                                                 'giros' => $service->getLookupGiroCek($this->data['rek_bayar_no'] ?? null),
                                             ]))
                                             ->modalSubmitAction(false)
-                                            ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                            ->modalCancelActionLabel('Tutup'),
                                     ),
                             ]),
 
@@ -479,11 +548,8 @@ class PembayaranGaji extends Page implements HasForms
                                     ->schema([
                                         TextInput::make('pj_kode')
                                             ->label('NIK')
-                                            ->columnSpan(2),
-
-                                        TextInput::make('pj_nama')
-                                            ->label('Nama')
-                                            ->columnSpan(4)
+                                            ->columnSpan(2)
+                                            ->live()
                                             ->suffixAction(
                                                 Action::make('cariPj')
                                                     ->icon('heroicon-o-magnifying-glass')
@@ -493,8 +559,14 @@ class PembayaranGaji extends Page implements HasForms
                                                         'pjs' => $service->getPenanggungJawabOptions(),
                                                     ]))
                                                     ->modalSubmitAction(false)
-                                                    ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                                    ->modalCancelActionLabel('Tutup'),
                                             ),
+
+                                        TextInput::make('pj_nama')
+                                            ->label('Nama')
+                                            ->disabled()
+                                            ->dehydrated()
+                                            ->columnSpan(4),
                                     ]),
 
                                 Grid::make(3)
@@ -517,10 +589,10 @@ class PembayaranGaji extends Page implements HasForms
                                             ->modalHeading('Daftar Bank Tujuan')
                                             ->modalWidth('3xl')
                                             ->modalContent(fn () => view('filament.pages.partials.modal-cari-bank-tujuan', [
-                                                'banks' => $service->getBankTujuanOptions(),
+                                                'banks' => $service->getBankTujuanOptions($this->searchBankTujuan),
                                             ]))
                                             ->modalSubmitAction(false)
-                                            ->modalCancelAction(Action::make('tutup')->label('Tutup')->color('gray')),
+                                            ->modalCancelActionLabel('Tutup'),
                                     ),
                             ]),
                     ]),
@@ -980,6 +1052,7 @@ public function insert(): void
         $this->isEditMode = true;
         $this->noBuktiEdit = $cashout->i_inv_payrecpt;
         $this->rincianGaji = $rincian;
+        $this->uraianPembayaranDefault = false;
 
         // Ambil nama project berdasarkan kode PON transaksi lama
         // Coba pencocokan normal terlebih dahulu, lalu pencocokan terbalik
@@ -1014,11 +1087,12 @@ public function insert(): void
             'tgl_proses' => $tglProses,
             'nomor_bukti' => $itemPertama->i_inv_payckbglc,
             'bank_kode' => $bankGaji,
-            'bank_nama' => Trbank::query()
-                ->where('c_bank', $bankGaji)
+            'bank_nama' => Trbankgaji::query()
+                ->where('c_bank_gaji', $bankGaji)
                 ->value('n_bank') ?? $bankGaji,
             'uraian_pembayaran' => $cashout->e_inv_payrecpt,
             'pj_kode' => $cashout->c_busassc,
+            'pj_nama' => $this->namaPenanggungJawab($cashout->c_busassc),
             'cara_pembayaran' => $itemPertama->c_pay,
 
             // Project No. (PON)
@@ -1068,6 +1142,11 @@ public function insert(): void
     {
         $this->searchTransaksiSebelumnya = '';
         $this->showModalTransaksiSebelumnya = true;
+    }
+
+    public function cariTransaksiSebelumnya(): void
+    {
+        $this->searchTransaksiSebelumnya = trim($this->searchTransaksiSebelumnya);
     }
 
     public function getDaftarTransaksiSebelumnya()

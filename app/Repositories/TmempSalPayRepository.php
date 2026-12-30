@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repositories;
 
 use App\Models\Tmempsalpay;
+use App\Models\Trorg;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -124,13 +125,21 @@ class TmempSalPayRepository
 
     /**
      * Mengambil rincian gaji per unit organisasi untuk satu periode dan bank.
-     * Sesuai Query 10 FD.
+     * Nama organisasi diambil dari record TRORG dengan D_ENTRY terbaru.
      */
     public function getRincianGaji(string $tglProsesGaji, string $bankGaji): Collection
     {
+        // Mengambil satu record organisasi terbaru untuk setiap C_ORG_CUR.
+        $orgLookup = Trorg::query()
+            ->selectRaw('c_org_cur, n_org, ROW_NUMBER() OVER (PARTITION BY c_org_cur ORDER BY d_entry DESC NULLS LAST, d_org_start DESC NULLS LAST, i_org DESC) AS rn');
+
         return Tmempsalpay::query()
             ->from('tmempsalpay as a')
-            ->leftJoin('trorg as b', 'a.c_org_cur', '=', 'b.c_org_cur')
+            // ->leftJoin('trorg as b', 'a.c_org_cur', '=', 'b.c_org_cur')
+            // Mengambil hanya satu nama organisasi berdasarkan D_ENTRY terbaru.
+            ->leftJoinSub($orgLookup, 'b', function ($join) {
+                $join->on('a.c_org_cur', '=', 'b.c_org_cur')->where('b.rn', '=', 1);
+            })
             ->selectRaw('a.c_org_cur as unit_org')
             ->selectRaw('COALESCE(b.n_org, a.c_org_cur) as nama_unit')
             ->selectRaw('a.c_bank_gaji as via')
@@ -407,6 +416,16 @@ class TmempSalPayRepository
             ->exists();
     }
 
+    public function existsForPeriodAndCoa(
+        string $tanggalProsesGaji,
+        string $coa,
+    ): bool {
+        return Tmempsalpay::query()
+            ->where('d_proc_gaji', $tanggalProsesGaji)
+            ->where('c_cost', $coa)
+            ->exists();
+    }
+
     /**
      * INSERT TMEMPSALPAY dari VEMPSALPAY (FD: isi TMEMPSALPAY dari VEMPSALPAY).
      *
@@ -468,9 +487,7 @@ class TmempSalPayRepository
                 '{$status}'
             FROM {$source}
             WHERE d_proc_gaji = ?
-              AND i_jour LIKE ?
-              AND c_bank_gaji LIKE ?
-              AND c_emp_payloc LIKE ?
+              AND c_cost = ?
             GROUP BY
                 d_proc_gaji,
                 c_bank_gaji,
@@ -483,17 +500,13 @@ class TmempSalPayRepository
 
     public function insertFromVempSalPay(
         string $periodeGaji,
-        string $nomorBuktiGaji,
-        string $bankGaji,
-        string $lokasiBayar,
+        string $coa,
         string $iUser,
     ): int {
         return DB::affectingStatement($this->buildInsertSql(), [
             $iUser,
             $periodeGaji,
-            $nomorBuktiGaji,
-            $bankGaji,
-            $lokasiBayar,
+            $coa,
         ]);
     }
 

@@ -1032,10 +1032,18 @@ class CollectingGaji extends Page
 
     public function insert(): void
     {
+        $coa = blank($this->coa) ? null : (string) $this->coa;
+        $dataUntukCoaSudahAda = $this->dataLoaded
+            && $coa !== null
+            && $this->getService()->hasCollectingGajiForCoa(
+                (string) $this->tanggalProsesGaji,
+                $coa,
+            );
+
         $error = $this->getService()->validateInsert(
             $this->dataLoaded,
-            $this->rekapCostCenter,
-            $this->dataSudahAda,
+            $coa,
+            $dataUntukCoaSudahAda,
         );
 
         if ($error !== null) {
@@ -1047,11 +1055,8 @@ class CollectingGaji extends Page
         try {
             $jumlahBaris = $this->getService()->insertCollectingGaji(
                 tanggalProsesGaji: (string) $this->tanggalProsesGaji,
-                nomorBukti: $this->noBuktiGaji ?? '%',
-                bankKas: $this->bankKas ?? '%',
-                lokasi: $this->lokasi ?? '%',
+                coa: (string) $coa,
                 iUser: Actor::identifier(),
-                daftarEselon: $this->parseOrgEselon(),
             );
         } catch (\RuntimeException $e) {
             Notification::make()
@@ -1098,7 +1103,7 @@ class CollectingGaji extends Page
                 tanggalProsesGaji: (string) $this->tanggalProsesGaji,
                 orgCur: (string) $this->orgCurTujuan,
                 orgGaji: $orgGaji,
-            );
+            ); 
         } catch (\RuntimeException $e) {
             Notification::make()
                 ->danger()

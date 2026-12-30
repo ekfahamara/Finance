@@ -290,7 +290,8 @@
                 {{-- TOTAL --}}
                 @if (count($rekapCostCenter) > 0)
                     <tfoot>
-                        <tr class="border-t border-gray-200 bg-gray-200 dark:border-white/10 dark:bg-white/20">
+                        <!-- <tr class="border-t border-gray-200 bg-gray-200 dark:border-white/10 dark:bg-white/20"> -->
+                        <tr class="border-t-2 border-primary-500 bg-primary-50/50 dark:bg-primary-950/20 font-bold text-gray-900 dark:text-white">
                             <td colspan="4"
                                 class="sticky bottom-0 z-10 border-t border-gray-200 bg-gray-200 px-3 py-3 text-center text-sm font-semibold text-gray-950 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-gray-800 dark:text-white">
                                 TOTAL
@@ -341,7 +342,7 @@
             Print
         </x-filament::button>
 
-        <x-filament::button color="success" icon="heroicon-m-plus" wire:click="insert" :disabled="!$dataLoaded || $dataSudahAda"
+        <x-filament::button color="success" icon="heroicon-m-plus" wire:click="insert" :disabled="!$dataLoaded || blank($coa)"
             class="justify-center">
             Insert
         </x-filament::button>

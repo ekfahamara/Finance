@@ -12,6 +12,8 @@ class Trpaymentseq extends Model
 
     public $incrementing = false;
 
+    public $timestamps = false;
+
     protected $fillable = [
         'c_org_id',
         'c_genseq',
