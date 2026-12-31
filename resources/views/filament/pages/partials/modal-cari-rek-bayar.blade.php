@@ -1,32 +1,24 @@
 <div class="font-sans">
     <div class="sticky top-0 z-20 mb-2 flex items-center justify-end gap-2 bg-white py-1 dark:bg-gray-900">
-        <input
-            type="search"
-            wire:model.live.debounce.300ms="searchRekeningBayar"
-            wire:keydown.enter.prevent="cariRekeningBayar"
-            aria-label="Cari nama bank, kode bank, atau nomor rekening"
-            placeholder="Cari nama bank atau rekening..."
-            class="h-9 w-48 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-950 shadow-sm placeholder:text-gray-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-        >
-        <x-filament::button
-            type="button"
-            size="sm"
-            icon="heroicon-o-magnifying-glass"
-            class="h-9"
-            wire:click="cariRekeningBayar"
-        >
-            Cari
-        </x-filament::button>
-        <x-filament::button
-            type="button"
-            size="sm"
-            icon="heroicon-o-x-mark"
-            color="gray"
-            class="h-9"
-            wire:click="$set('searchRekeningBayar', '')"
-        >
-            Reset
-        </x-filament::button>
+        <div class="flex h-9 w-64 items-center rounded-lg border border-gray-300 bg-white px-3 shadow-sm transition focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-gray-700 dark:bg-gray-800">
+            <input
+                type="text"
+                wire:model.live.debounce.300ms="searchRekeningBayar"
+                x-on:keydown.enter.prevent="$event.stopPropagation()"
+                aria-label="Cari nama bank, kode bank, atau nomor rekening"
+                placeholder="Cari nama bank atau rekening..."
+                class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-gray-950 shadow-none outline-none placeholder:text-gray-400 focus:border-0 focus:outline-none focus:ring-0 dark:text-white"
+            >
+            <button
+                type="button"
+                wire:click="$set('searchRekeningBayar', '')"
+                aria-label="Hapus pencarian"
+                title="Hapus pencarian"
+                class="ml-2 flex h-6 w-6 shrink-0 items-center justify-center text-gray-400 transition hover:text-gray-700 dark:hover:text-gray-200"
+            >
+                <x-filament::icon icon="heroicon-o-x-mark" class="h-4 w-4" />
+            </button>
+        </div>
         <x-filament::button
             type="button"
             size="sm"

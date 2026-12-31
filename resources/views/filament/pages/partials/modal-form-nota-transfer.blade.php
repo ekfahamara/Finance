@@ -17,6 +17,7 @@
         left: 0;
         width: 100vw;
         height: 100vh;
+        height: 100dvh;
         z-index: 99999;
         background: rgba(0, 0, 0, 0.55);
         display: flex;
@@ -32,6 +33,7 @@
     style="
         width: min(1100px, calc(100vw - 32px));
         max-height: calc(100vh - 32px);
+        max-height: calc(100dvh - 32px);
         display: flex;
         flex-direction: column;
         overflow: hidden;
@@ -117,9 +119,12 @@
         ========================================================== --}}
         <div
             style="
-                flex: 1;
+                flex: 0 1 auto;
                 min-height: 0;
+                max-height: calc(100vh - 200px);
+                max-height: calc(100dvh - 200px);
                 overflow-y: auto;
+                box-sizing: border-box;
                 padding: 8px;
                 background: #eeeeee;
             "
@@ -884,8 +889,8 @@
                 display: flex;
                 justify-content: flex-end;
                 align-items: center;
-                gap: 8px;
-                padding: 7px 10px;
+                gap: 10px;
+                padding: 10px 14px;
                 border-top: 1px solid #cfcfcf;
                 background: #f5f5f5;
             "

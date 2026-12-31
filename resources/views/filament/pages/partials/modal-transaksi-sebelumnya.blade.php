@@ -23,34 +23,26 @@
 
     <div class="font-sans">
         <div class="sticky top-0 z-20 mb-2 flex items-center justify-end gap-2 bg-white py-1 dark:bg-gray-900">
-            <input
-                type="search"
-                wire:model.live.debounce.300ms="searchTransaksiSebelumnya"
-                wire:keydown.enter.prevent="cariTransaksiSebelumnya"
-                placeholder="Cari nomor bukti atau uraian pembayaran..."
-                autocomplete="off"
-                aria-label="Cari nomor bukti atau uraian pembayaran"
-                class="h-9 w-64 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-950 shadow-sm placeholder:text-gray-400 focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-            />
-            <x-filament::button
-                type="button"
-                size="sm"
-                icon="heroicon-o-magnifying-glass"
-                class="h-9"
-                wire:click="cariTransaksiSebelumnya"
-            >
-                Cari
-            </x-filament::button>
-            <x-filament::button
-                type="button"
-                size="sm"
-                icon="heroicon-o-x-mark"
-                color="gray"
-                class="h-9"
-                wire:click="$set('searchTransaksiSebelumnya', '')"
-            >
-                Reset
-            </x-filament::button>
+            <div class="flex h-9 w-80 items-center rounded-lg border border-gray-300 bg-white px-3 shadow-sm transition focus-within:border-primary-500 focus-within:ring-1 focus-within:ring-primary-500 dark:border-gray-700 dark:bg-gray-800">
+                <input
+                    type="text"
+                    wire:model.live.debounce.300ms="searchTransaksiSebelumnya"
+                    x-on:keydown.enter.prevent="$event.stopPropagation()"
+                    placeholder="Cari nomor bukti atau uraian pembayaran..."
+                    autocomplete="off"
+                    aria-label="Cari nomor bukti atau uraian pembayaran"
+                    class="h-full min-w-0 flex-1 border-0 bg-transparent p-0 text-sm text-gray-950 shadow-none outline-none placeholder:text-gray-400 focus:border-0 focus:outline-none focus:ring-0 dark:text-white"
+                />
+                <button
+                    type="button"
+                    wire:click="$set('searchTransaksiSebelumnya', '')"
+                    aria-label="Hapus pencarian"
+                    title="Hapus pencarian"
+                    class="ml-2 flex h-6 w-6 shrink-0 items-center justify-center text-gray-400 transition hover:text-gray-700 dark:hover:text-gray-200"
+                >
+                    <x-filament::icon icon="heroicon-o-x-mark" class="h-4 w-4" />
+                </button>
+            </div>
             <x-filament::button
                 type="button"
                 size="sm"
@@ -116,6 +108,16 @@
                     @endforelse
                 </tbody>
             </table>
+        </div>
+
+        <div class="mt-4 flex justify-end">
+            <x-filament::button
+                type="button"
+                color="gray"
+                x-on:click="$dispatch('close-modal', { id: 'modal-transaksi-sebelumnya' })"
+            >
+                Tutup
+            </x-filament::button>
         </div>
     </div>
 </x-filament::modal>

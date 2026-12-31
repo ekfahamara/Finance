@@ -8,60 +8,14 @@
                         Tanggal Proses Gaji <span class="text-red-500">*</span>
                     </label>
 
-                    <div wire:ignore x-data="{
-                        picker: null,
-                        lastValid: @js($tanggalProsesGaji),
-                    
-                        async init() {
-                            await this.waitForFlatpickr();
-                    
-                            this.picker = flatpickr(this.$refs.dateInput, {
-                                dateFormat: 'Y-m-d',
-                                altInput: true,
-                                altFormat: 'd/m/Y',
-                                allowInput: true,
-                                clickOpens: true,
-                                defaultDate: @js($tanggalProsesGaji),
-                    
-                                onChange: (selectedDates, dateStr) => {
-                                    this.lastValid = dateStr;
-                                    this.$refs.dateInput.value = dateStr;
-                    
-                                    this.$wire.set(
-                                        'tanggalProsesGaji',
-                                        dateStr
-                                    );
-                                },
-                    
-                                onClose: (selectedDates) => {
-                                    if (selectedDates.length === 0) {
-                                        this.picker.setDate(this.lastValid, false);
-                                    }
-                                },
-                            });
-                        },
-                    
-                        waitForFlatpickr() {
-                            return new Promise((resolve) => {
-                                if (window.flatpickr) {
-                                    resolve();
-                                    return;
-                                }
-                    
-                                const check = setInterval(() => {
-                                    if (window.flatpickr) {
-                                        clearInterval(check);
-                                        resolve();
-                                    }
-                                }, 50);
-                            });
-                        },
-                    }"
-                        x-on:form-direset.window="picker && picker.clear(); lastValid = null"
-                        x-on:tanggal-ditolak.window="picker && picker.setDate(lastValid, false)">
+                    <div>
                         <x-filament::input.wrapper>
-                            <x-filament::input type="text" wire:model.live="tanggalProsesGaji" x-ref="dateInput"
-                                placeholder="dd/mm/yyyy" class="h-10 cursor-pointer" />
+                            <x-filament::input
+                                type="date"
+                                wire:model.live="tanggalProsesGaji"
+                                required
+                                class="h-10"
+                            />
                         </x-filament::input.wrapper>
                     </div>
                 </div>
@@ -221,7 +175,7 @@
 
                         <th
                             class="sticky top-0 z-20 border-b border-primary-200 bg-primary-600 px-3 py-3.5 text-left text-sm font-semibold text-white shadow-sm dark:border-primary-800 dark:bg-primary-950 dark:text-white">
-                            Lok.
+                            Lokasi 
                         </th>
 
                         <th
@@ -269,11 +223,11 @@
                                 {{ number_format($row['besar_gaji'] ?? 0, 0, ',', '.') }}
                             </td>
 
-                            <td class="px-3 py-3 text-right text-sm tabular-nums text-gray-950 dark:text-white">
+                            <td class="px-3 py-3 text-right text-sm tabular-nums text-red-600 dark:text-red-400">
                                 {{ number_format($row['pihak_lain'] ?? 0, 0, ',', '.') }}
                             </td>
 
-                            <td class="px-3 py-3 text-right text-sm tabular-nums text-gray-950 dark:text-white">
+                            <td class="px-3 py-3 text-right text-sm tabular-nums font-semibold text-emerald-600 dark:text-emerald-400">
                                 {{ number_format($row['yang_bersangkutan'] ?? 0, 0, ',', '.') }}
                             </td>
                         </tr>
@@ -303,12 +257,12 @@
                             </td>
 
                             <td
-                                class="sticky bottom-0 z-10 border-t border-gray-200 bg-gray-200 px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                                class="sticky bottom-0 z-10 border-t border-gray-200 bg-gray-200 px-3 py-3 text-right text-sm font-semibold tabular-nums text-red-600 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-gray-800 dark:text-red-400">
                                 {{ number_format($this->sumRekap('pihak_lain'), 0, ',', '.') }}
                             </td>
 
                             <td
-                                class="sticky bottom-0 z-10 border-t border-gray-200 bg-gray-200 px-3 py-3 text-right text-sm font-semibold tabular-nums text-gray-950 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-gray-800 dark:text-white">
+                                class="sticky bottom-0 z-10 border-t border-gray-200 bg-gray-200 px-3 py-3 text-right text-sm font-semibold tabular-nums text-emerald-600 shadow-[0_-2px_4px_rgba(0,0,0,0.08)] dark:border-white/10 dark:bg-gray-800 dark:text-emerald-400">
                                 {{ number_format($this->sumRekap('yang_bersangkutan'), 0, ',', '.') }}
                             </td>
                         </tr>

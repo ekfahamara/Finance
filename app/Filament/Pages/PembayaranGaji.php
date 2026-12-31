@@ -391,12 +391,12 @@ class PembayaranGaji extends Page implements HasForms
                                             ->columnSpan(2),
 
                                         TextInput::make('lok')
-                                            ->label('Lok.')
+                                            ->label('Lokasi')
                                             ->disabled()
                                             ->columnSpan(1),
 
                                         DatePicker::make('tgl_proses')
-                                            ->label('Tgl Proses')
+                                            ->label('Tanggal Proses')
                                             ->displayFormat('d-m-Y')
                                             ->columnSpan(2)
                                             ->live()
@@ -424,7 +424,7 @@ class PembayaranGaji extends Page implements HasForms
                             ]),
 
                         
-                        Section::make('Tgl Bukti Media')
+                        Section::make('Tanggal Bukti Media')
                             ->columnSpan(5)
                             ->extraAttributes(['class' => 'h-full flex flex-col'])
                             ->schema([
@@ -437,7 +437,7 @@ class PembayaranGaji extends Page implements HasForms
                                 Grid::make(3)
                                     ->schema([
                                         TextInput::make('no_bukti_media_prefix')
-                                            ->label('Org.')
+                                            ->label('Organisasi')
                                             ->disabled(),
 
                                         TextInput::make('no_bukti_media')
@@ -447,6 +447,9 @@ class PembayaranGaji extends Page implements HasForms
                                     ]),
 
                                 View::make('filament.pages.partials.modal-transaksi-sebelumnya')
+                                    ->viewData(fn () => [
+                                        'searchTransaksiSebelumnya' => $this->searchTransaksiSebelumnya,
+                                    ])
                                     ->columnSpanFull(),
                             ]),
                     ]),
@@ -491,6 +494,7 @@ class PembayaranGaji extends Page implements HasForms
                                                     ->modalWidth('3xl')
                                                     ->modalContent(fn () => view('filament.pages.partials.modal-cari-pon', [
                                                         'pons' => $service->getLookupPon($this->searchPon),
+                                                        'searchPon' => $this->searchPon,
                                                     ]))
                                                     ->modalSubmitAction(false)
                                                     ->modalCancelActionLabel('Tutup'),
@@ -512,6 +516,7 @@ class PembayaranGaji extends Page implements HasForms
                                                     ->modalWidth('3xl')
                                                     ->modalContent(fn () => view('filament.pages.partials.modal-cari-rek-bayar', [
                                                         'rekenings' => $service->getLookupRekeningBayar($this->searchRekeningBayar),
+                                                        'searchRekeningBayar' => $this->searchRekeningBayar,
                                                     ]))
                                                     ->modalSubmitAction(false)
                                                     ->modalCancelActionLabel('Tutup'),
@@ -543,7 +548,7 @@ class PembayaranGaji extends Page implements HasForms
                                     ->options(fn () => Trpay::query()->pluck('e_pay', 'c_pay')->all())
                                     ->live(),
 
-                                Fieldset::make('Penanggung Jwb. Gaji')
+                                Fieldset::make('Penanggung Jawab Gaji')
                                     ->columns(6)
                                     ->schema([
                                         TextInput::make('pj_kode')

@@ -245,7 +245,7 @@
 
         body {
             margin: 0;
-            padding-bottom: 45mm;
+            padding-bottom: 0;
             font-family: DejaVu Sans, sans-serif;
             font-size: 12px;
             color: #000;
@@ -259,16 +259,16 @@
         .bold { font-weight: bold; }
 
         /* ================= KOP ================= */
-        .kop { margin-bottom: 8px; }
+        .kop { margin-bottom: 16px; border-bottom: 1px solid #000; }
         .kop td { border: none; padding: 0; vertical-align: middle; }
         .kop .logo { text-align: left; }
-        .kop .logo img { width: 64px; height: 64px; }
+        .kop .logo img { display: block; width: 56px; height: auto; }
         .kop .judul { text-align: center; }
         .kop .judul h1 {
             font-size: 18px; line-height: 28px; margin: 0;
             font-weight: bold; text-transform: uppercase; letter-spacing: .4px;
         }
-        .kop .nomor { text-align: center; font-size: 12px; line-height: 16px; }
+        .kop .nomor { text-align: center; font-size: 12px; line-height: 16px; font-weight: bold; }
         .kop .corporate {
             text-align: right; vertical-align: bottom; font-size: 12px; line-height: 16px;
             font-weight: bold; text-transform: uppercase;
@@ -292,14 +292,20 @@
         .value { padding-left: 8px; }
 
         /* Info transaksi */
-        .info td { padding: 8px 8px; }
+        .info td { padding: 4px 8px; }
 
         /* Pembayaran */
-        .pay .lbl { width: 24%; white-space: nowrap; }
-        .pay .colon { width: 2%; text-align: center; padding-left: 0; padding-right: 0; }
+        .pay .lbl { width: 24%; white-space: nowrap; border-right-color: #fff; }
+        .pay .colon {
+            width: 2%; text-align: center; padding-left: 0; padding-right: 0;
+            border-left-color: #fff; border-right-color: #fff;
+        }
+        .pay td.last { border-left-color: #fff; }
+        .box .pay .amount td { border: none; padding: 0; line-height: 16px; }
+        .box .pay .amount td.num { text-align: right; white-space: nowrap; font-weight: bold; }
 
         /* Bukti pendukung: blok terakhir di kotak -> tanpa garis bawah (sudah ada garis kotak) */
-        .support td { border-bottom: none; }
+        .support td { border-bottom: none; padding: 4px 8px; }
         .support td.sep { border-right: 1px solid #000; }
         .support td.nb  { border-right: none; }
 
@@ -314,11 +320,11 @@
 
         .detail th, .detail td {
             border: 1px solid #000;
-            font-size: 11px;
-            line-height: 15px;
+            font-size: 12px;
+            line-height: 16px;
         }
         .detail th {
-            padding: 5px 4px;
+            padding: 3px 4px;
             background: #f3f4f6;
             text-align: center;
             vertical-align: middle;
@@ -326,7 +332,7 @@
             -webkit-print-color-adjust: exact;
             print-color-adjust: exact;
         }
-        .detail td { padding: 5px 6px; vertical-align: middle; }
+        .detail td { padding: 3px 6px; vertical-align: middle; }
         .detail tr { page-break-inside: avoid; }
         .detail thead { display: table-header-group; }
         .detail .num { text-align: right; white-space: nowrap; }
@@ -334,9 +340,9 @@
 
         /* ================= TANDA TANGAN ================= */
         .ttd {
-            position: fixed;
-            bottom: 0; left: 0; right: 0;
+            margin-top: 8mm;
             background: #fff;
+            break-inside: avoid;
             page-break-inside: avoid;
         }
         .ttd table { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -351,15 +357,12 @@
         .ttd .header   { font-weight: bold; }
         .ttd .spasi-nama { height: 64px; }
         .ttd .nama { font-weight: bold; }
-        .ttd .nama-garis {
-            display: inline-block; width: 80%;
-            border-bottom: 1px solid #000; padding-bottom: 4px;
-        }
+        .ttd td.penerima-garis { border-bottom: 2px solid #000; padding-bottom: 4px; }
     </style>
 </head>
 <body>
     @php
-        $logoPath = str_replace('\\', '/', public_path('images/logo-perusahaan.png'));
+        $logoPath = str_replace('\\', '/', public_path('images/logo-perusahaan-pdf.png'));
         $buktiPendukung = array_values($info['bukti_pendukung'] ?? []);
         $jumlahBarisPendukung = max(3, count($buktiPendukung));
         $cekGiroLine = 'Cek/Giro No. '.($info['cek_giro'] ?? '-').' dari Rek. No. '.($info['rek_sumber'] ?? '-').' (IDR)';
@@ -389,15 +392,15 @@
     <div class="box">
         <table class="info">
             <tr>
-                <td style="width: 24%;" rowspan="2">
+                <td style="width: 33.33%;" rowspan="2">
                     <div class="label">Nomor Transaksi :</div>
                     <div class="value">{{ $info['nomor_transaksi'] ?? '-' }}</div>
                 </td>
-                <td style="width: 28%;">
+                <td style="width: 33.33%;">
                     <div class="label">Tanggal Transaksi :</div>
                     <div class="value">{{ $info['tanggal_transaksi'] ?? '-' }}</div>
                 </td>
-                <td class="last" style="width: 46%;">
+                <td class="last" style="width: 33.34%;">
                     <div class="label">Kode Organisasi :</div>
                     <div class="value">{{ $info['kode_organisasi'] ?? '-' }}</div>
                 </td>
@@ -416,7 +419,7 @@
 
         <table class="pay">
             <tr>
-                <td class="lbl">Harap dibayarkan kepada</td>
+                <td class="lbl">Harap dibayarkan&nbsp;kepada</td>
                 <td class="colon">:</td>
                 <td class="last">{{ $info['dibayarkan_kepada'] ?? '-' }}</td>
             </tr>
@@ -424,8 +427,12 @@
                 <td class="lbl">Uang sejumlah</td>
                 <td class="colon">:</td>
                 <td class="last">
-                    <strong>IDR</strong>
-                    {{ number_format((float) ($info['uang_sejumlah'] ?? 0), 2, ',', '.') }}
+                    <table class="amount">
+                        <tr>
+                            <td style="width: 10%;"><strong>IDR</strong></td>
+                            <td class="num" style="width: 90%;">{{ number_format((float) ($info['uang_sejumlah'] ?? 0), 2, ',', '.') }}</td>
+                        </tr>
+                    </table>
                 </td>
             </tr>
             <tr>
@@ -442,9 +449,9 @@
 
         <table class="support">
             <tr>
-                <td class="label sep" style="width: 24%;">Bukti Pendukung :</td>
-                <td class="label nb" style="width: 60%;">Cara Pembayaran : {{ $info['cara_pembayaran'] ?? '-' }}</td>
-                <td class="label nb last" style="width: 16%;">Tanggal :</td>
+                <td class="label sep" style="width: 25%;">Bukti Pendukung :</td>
+                <td class="label nb" style="width: 55%;">Cara Pembayaran : {{ $info['cara_pembayaran'] ?? '-' }}</td>
+                <td class="label nb last" style="width: 20%;">Tanggal :</td>
             </tr>
             @for ($i = 0; $i < $jumlahBarisPendukung; $i++)
                 <tr>
@@ -463,12 +470,12 @@
         <thead>
             <tr>
                 <th style="width: 5%;">No.</th>
-                <th style="width: 20%;">Unit Org. / Nomor Ref./Item</th>
+                <th style="width: 25%;">Unit Org. / Nomor Ref./Item</th>
                 <th style="width: 9%;">COA</th>
-                <th style="width: 21%;">Uraian</th>
-                <th style="width: 20%;">Nilai Transaksi</th>
+                <th style="width: 24%;">Uraian</th>
+                <th style="width: 15%;">Nilai Transaksi</th>
                 <th style="width: 6%;">Kurs</th>
-                <th style="width: 19%;">Jumlah</th>
+                <th style="width: 16%;">Jumlah</th>
             </tr>
         </thead>
         <tbody>
@@ -478,8 +485,8 @@
                     <td>{{ $row['unit_org'] }}</td>
                     <td class="ctr">{{ $row['coa'] }}</td>
                     <td>{{ $row['uraian'] }}</td>
-                    <td class="num">{{ $row['kurs'] }} {{ number_format((float) $row['nilai_transaksi'], 2, ',', '.') }}</td>
-                    <td class="ctr"></td>
+                    <td class="num">{{ number_format((float) $row['nilai_transaksi'], 2, ',', '.') }}</td>
+                    <td class="ctr">{{ $row['kurs'] }}</td>
                     <td class="num">{{ number_format((float) $row['jumlah'], 2, ',', '.') }}</td>
                 </tr>
             @empty
@@ -507,9 +514,9 @@
                 <td colspan="3" class="spasi-nama"></td>
             </tr>
             <tr>
-                <td class="nama"><span class="nama-garis">&nbsp;</span></td>
-                <td class="nama"><span class="nama-garis">{{ $info['otorisator_nama'] ?? '-' }}</span></td>
-                <td class="nama"><span class="nama-garis">{{ $info['originator_nama'] ?? '-' }}</span></td>
+                <td class="nama penerima-garis">&nbsp;</td>
+                <td class="nama">{{ $info['otorisator_nama'] ?? '-' }}</td>
+                <td class="nama">{{ $info['originator_nama'] ?? '-' }}</td>
             </tr>
         </table>
     </div>

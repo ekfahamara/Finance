@@ -35,7 +35,7 @@
                     <th class="px-3 py-3.5 text-left text-sm font-medium text-gray-500 dark:text-gray-400">Nama Karyawan</th>
                     <th class="px-3 py-3.5 text-left text-sm font-medium text-gray-500 dark:text-gray-400">Unit Org</th>
                     <th class="px-3 py-3.5 text-left text-sm font-medium text-gray-500 dark:text-gray-400">Via</th>
-                    <th class="px-3 py-3.5 text-left text-sm font-medium text-gray-500 dark:text-gray-400">Lok.</th>
+                    <th class="px-3 py-3.5 text-left text-sm font-medium text-gray-500 dark:text-gray-400">Lokasi</th>
                     <th class="px-3 py-3.5 text-right text-sm font-medium text-gray-500 dark:text-gray-400">Besar Gaji</th>
                     <th class="px-3 py-3.5 text-right text-sm font-medium text-gray-500 dark:text-gray-400">Pihak Lain</th>
                     <th class="px-3 py-3.5 text-right text-sm font-medium text-gray-500 dark:text-gray-400">Yang Bersangkutan</th>

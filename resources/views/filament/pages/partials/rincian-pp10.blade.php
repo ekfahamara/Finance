@@ -16,8 +16,8 @@
                     <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">No. Rekening</th>
                     <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Type</th>
                     <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Nilai (IDR)</th>
-                    <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Tgl Mulai</th>
-                    <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Tgl Akhir</th>
+                    <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Tanggal Mulai</th>
+                    <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Tanggal Akhir</th>
                     <th class="px-4 py-3 text-center font-semibold whitespace-nowrap">Aksi</th>
                 </tr>
             </thead>

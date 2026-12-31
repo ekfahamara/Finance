@@ -25,6 +25,16 @@
             max-width: none !important;
         }
 
+        #print-modal-overlay,
+        #print-modal-content {
+            display: block !important;
+            position: static !important;
+            width: 100% !important;
+            max-width: none !important;
+            max-height: none !important;
+            overflow: visible !important;
+        }
+
         #printable-voucher table {
             page-break-inside: auto;
         }
@@ -35,6 +45,26 @@
 
         #printable-voucher tr {
             page-break-inside: avoid;
+        }
+
+        #printable-voucher {
+            display: block;
+            flex: none !important;
+            min-height: 0 !important;
+            height: auto;
+            overflow: visible !important;
+        }
+
+        #printable-voucher .voucher-signature,
+        #printable-voucher .voucher-signature table,
+        #printable-voucher .voucher-signature tr {
+            break-inside: avoid !important;
+            page-break-inside: avoid !important;
+        }
+
+        #printable-voucher .voucher-signature {
+            margin-top: 8mm !important;
+            padding-top: 0;
         }
 
         #printable-voucher .bg-gray-100 {
@@ -55,11 +85,21 @@
         page-break-inside: avoid;
     }
 
-    @media print {
-        #printable-voucher {
-            min-height: 277mm;
-        }
+    #printable-voucher .payment-table td:first-child {
+        border-right-color: #fff !important;
     }
+
+    #printable-voucher .payment-table td:nth-child(2) {
+        border-left-color: #fff !important;
+        border-right-color: #fff !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+    }
+
+    #printable-voucher .payment-table td:last-child {
+        border-left-color: #fff !important;
+    }
+
 </style>
 
 @php
@@ -130,12 +170,14 @@
 @endphp
 
 <div
+    id="print-modal-overlay"
     x-data="{ open: @entangle('showPrintModal') }"
     x-show="open"
     x-cloak
     class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-950/60 backdrop-blur-sm print:p-0 print:bg-white print:static"
 >
     <div
+        id="print-modal-content"
         x-show="open"
         x-transition
         class="relative w-full max-w-4xl max-h-[95vh] flex flex-col rounded-2xl bg-white dark:bg-gray-900 shadow-2xl overflow-hidden print:shadow-none print:max-h-none print:w-full print:rounded-none"
@@ -145,28 +187,6 @@
                 <x-filament::icon icon="heroicon-o-printer" class="h-5 w-5 text-primary-600" />
                 {{ $isTransferPreview ? 'Cetak Nota Transfer' : 'Cetak Bukti Kas/Bank Pengeluaran' }}
             </h3>
-            <div class="flex items-center gap-2">
-                <x-filament::button
-                    color="success"
-                    icon="heroicon-o-arrow-down-tray"
-                    wire:click="unduhBuktiPdf"
-                >
-                    Unduh PDF
-                </x-filament::button>
-                <x-filament::button
-                    color="primary"
-                    icon="heroicon-o-printer"
-                    onclick="window.print()"
-                >
-                    Print Sekarang
-                </x-filament::button>
-                <x-filament::button
-                    color="gray"
-                    wire:click="$set('showPrintModal', false)"
-                >
-                    Tutup
-                </x-filament::button>
-            </div>
         </div>
 
         <div class="flex-1 overflow-y-auto p-8 print:p-0 print:overflow-visible print:text-black" id="printable-voucher">
@@ -177,17 +197,17 @@
                     'total' => $previewData['total'] ?? [],
                 ])
             @else
-                <div class="flex items-center justify-between border-b-2 border-black pb-3 mb-3">
+                <div class="grid items-center border-b-2 border-black pb-3 mb-3" style="grid-template-columns: 64px minmax(0, 1fr) 64px;">
                     <img src="{{ asset('images/logo-perusahaan.png') }}" alt="Logo PT DI" class="h-16 w-16 object-contain">
 
-                <div class="flex-1 text-center">
-                    <h1 class="text-lg font-bold uppercase tracking-wide">BUKTI KAS/BANK PENGELUARAN</h1>
-                    <p class="text-xs font-semibold">
-                        Nomor : <span class="font-mono">{{ $nomorDokumen }}</span>
-                    </p>
-                    <div class="text-right text-xs font-bold uppercase leading-none">Corporate</div>
+                    <div class="text-center font-sans">
+                        <h1 class="text-lg font-bold uppercase tracking-wide">BUKTI KAS/BANK PENGELUARAN</h1>
+                        <p class="text-xs font-bold">
+                            Nomor : {{ $nomorDokumen }}
+                        </p>
+                    </div>
+                    <div class="self-end pb-1 text-right text-xs font-bold uppercase leading-none">Corporate</div>
                 </div>
-            </div>
 
             <table class="w-full border-collapse text-xs">
                 <tr>
@@ -216,9 +236,9 @@
                 </tr>
             </table>
 
-            <table class="w-full border-collapse text-xs">
+            <table class="payment-table w-full border-collapse text-xs">
                 <tr>
-                    <td class="w-1/5 border border-black px-2 py-1">Harap dibayarkan kepada</td>
+                    <td class="border border-black px-2 py-1" style="width: 24%; white-space: nowrap;">Harap dibayarkan&nbsp;kepada</td>
                     <td class="border border-black px-2 py-1 text-center" style="width: 2%;">:</td>
                     <td class="border border-black px-2 py-1">{{ $dibayarkanKepada }}</td>
                 </tr>
@@ -306,17 +326,41 @@
                         <td class="h-16"></td>
                     </tr>
                     <tr>
-                        <td></td>
                         <td class="font-bold">
-                            <span class="inline-block border-b border-black pb-1" style="width: 75%;">{{ $operatorNama !== '' ? $operatorNama : '-' }}</span>
+                            <span class="inline-block border-b border-black pb-1" style="width: 75%;">&nbsp;</span>
                         </td>
                         <td class="font-bold">
-                            <span class="inline-block border-b border-black pb-1" style="width: 75%;">{{ $formNotaTransferData['originator_nama'] ?? '-' }}</span>
+                            {{ $operatorNama !== '' ? $operatorNama : '-' }}
+                        </td>
+                        <td class="font-bold">
+                            {{ $formNotaTransferData['originator_nama'] ?? '-' }}
                         </td>
                     </tr>
                 </table>
             </div>
             @endif
+        </div>
+        <div class="flex shrink-0 justify-end gap-2 border-t border-gray-200 bg-gray-50 px-6 py-4 dark:border-white/10 dark:bg-gray-800/50 print:hidden">
+            <x-filament::button
+                color="success"
+                icon="heroicon-o-arrow-down-tray"
+                wire:click="unduhBuktiPdf"
+            >
+                Unduh PDF
+            </x-filament::button>
+            <x-filament::button
+                color="primary"
+                icon="heroicon-o-printer"
+                onclick="window.print()"
+            >
+                Print
+            </x-filament::button>
+            <x-filament::button
+                color="gray"
+                wire:click="$set('showPrintModal', false)"
+            >
+                Tutup
+            </x-filament::button>
         </div>
     </div>
 </div>
